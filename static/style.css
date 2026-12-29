@@ -24,3 +24,30 @@ main {
 }
 
 .error { color: #b00020; }
+
+.message {
+    background: #e3f4e6;
+    color: #1b5e20;
+    padding: 10px 14px;
+    border-radius: 4px;
+}
+
+.expense-form {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-width: 360px;
+}
+
+.expense-form input,
+.expense-form select,
+.expense-form button { padding: 8px; font: inherit; }
+
+.expense-form button {
+    margin-top: 8px;
+    background: #1f3a5f;
+    color: #fff;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+}
