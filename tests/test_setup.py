@@ -16,11 +16,10 @@ class TestSetup(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             db_file = os.path.join(folder, "test.db")
             db.init_db(db_file)
-            conn = db.get_connection(db_file)
-            tables = conn.execute(
-                "SELECT name FROM sqlite_master WHERE type='table'"
-            ).fetchall()
-            conn.close()
+            with db.open_db(db_file) as conn:
+                tables = conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                ).fetchall()
             self.assertIn("expenses", [t["name"] for t in tables])
 
 
