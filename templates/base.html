@@ -12,6 +12,8 @@
         {% if g.user %}
         <a href="{{ url_for('add_expense') }}">Add Expense</a>
         <a href="{{ url_for('income_list') }}">Income</a>
+        <a href="{{ url_for('bills') }}">Split bills</a>
+        <a href="{{ url_for('owing') }}">Owing</a>
         <a href="#">Expenses</a>
         <a href="#">Summary</a>
         <span class="nav-right">

@@ -8,6 +8,7 @@ from flask import Flask, abort, flash, g, redirect, render_template, request, se
 import auth
 import balance
 import db
+import splitbill
 from auth import login_required
 from constants import (
     CATEGORIES,
@@ -47,10 +48,11 @@ def load_logged_in_user():
 
 @app.route("/")
 def home():
-    overview = None
+    overview = owing = None
     if g.user:
         overview = balance.month_overview(g.user["id"], db_file=app.config["DATABASE"])
-    return render_template("home.html", overview=overview)
+        owing = owing_totals()
+    return render_template("home.html", overview=overview, owing=owing)
 
 
 # ------------------------------------------------------------ accounts ----
@@ -396,6 +398,100 @@ def delete_income(income_id):
         flash("Income deleted.")
         return redirect(url_for("income_list"))
     return render_template("income_delete.html", income=income)
+
+
+# ---------------------------------------------------------- split bill ----
+
+def owing_totals():
+    """How much friends owe the logged-in user, and how much the user owes others (for Home and Owing pages)."""
+    owed_to_me = db.list_owed_to_me(g.user["id"], db_file=app.config["DATABASE"])
+    i_owe = db.list_i_owe(g.user["id"], splitbill.phone_key(g.user["phone"]), db_file=app.config["DATABASE"])
+    return {
+        "owed_to_me": owed_to_me,
+        "i_owe": i_owe,
+        "owed_to_me_total": round(sum(s["amount"] for s in owed_to_me), 2),
+        "i_owe_total": round(sum(s["amount"] for s in i_owe), 2),
+    }
+
+
+@app.route("/bills")
+@login_required
+def bills():
+    return render_template("bills.html", bills=db.list_bills(g.user["id"], db_file=app.config["DATABASE"]))
+
+
+@app.route("/bills/new", methods=["GET", "POST"])
+@login_required
+def new_bill():
+    errors = []
+    form = {"date": date.today().isoformat(), "split_method": "equal", "include_me": "yes"}
+    if request.method == "POST":
+        form = request.form.to_dict()
+        errors, bill = splitbill.build_bill(form)
+        if not errors:
+            expense_id = None
+            if bill["include_me"] and bill["my_share"] > 0:
+                # Your own share is a real expense, so it is added to your expenses automatically
+                expense_id = db.add_expense(
+                    g.user["id"], bill["date"], bill["my_share"], bill["category"],
+                    note=f"Split bill: {bill['title']}", payment_method=bill["payment_method"],
+                    db_file=app.config["DATABASE"],
+                )
+            bill_id = db.add_bill(
+                g.user["id"], bill["title"], bill["date"], bill["total"], bill["split_method"],
+                bill["my_share"], bill["people"], note=bill["note"], expense_id=expense_id,
+                db_file=app.config["DATABASE"],
+            )
+            flash("Bill saved. Now send each person their share through WhatsApp.")
+            return redirect(url_for("bill_detail", bill_id=bill_id))
+    return render_template("bill_form.html", form=form, errors=errors, categories=CATEGORIES,
+                           payment_methods=PAYMENT_METHODS, rows=range(splitbill.MAX_PEOPLE))
+
+
+@app.route("/bills/<int:bill_id>")
+@login_required
+def bill_detail(bill_id):
+    bill = db.get_bill(g.user["id"], bill_id, db_file=app.config["DATABASE"])
+    if bill is None:
+        abort(404)
+    for share in bill["shares"]:
+        message = splitbill.whatsapp_message(g.user, bill, share)
+        share["message"] = message
+        share["whatsapp_link"] = splitbill.whatsapp_link(share["phone"], message)
+    return render_template("bill_detail.html", bill=bill)
+
+
+@app.route("/bills/<int:bill_id>/shares/<int:share_id>/paid", methods=["POST"])
+@login_required
+def mark_share(bill_id, share_id):
+    paid = request.form.get("paid") == "yes"
+    if not db.set_share_paid(g.user["id"], share_id, paid, date.today().isoformat(), db_file=app.config["DATABASE"]):
+        abort(404)
+    flash("Marked as paid." if paid else "Marked as unpaid.")
+    back = request.form.get("back")
+    return redirect(auth.safe_next_url(back) if back else url_for("bill_detail", bill_id=bill_id))
+
+
+@app.route("/bills/<int:bill_id>/delete", methods=["GET", "POST"])
+@login_required
+def delete_bill(bill_id):
+    """GET shows 'Are you sure?'; POST deletes the bill (and the expense made for your share)."""
+    bill = db.get_bill(g.user["id"], bill_id, db_file=app.config["DATABASE"])
+    if bill is None:
+        abort(404)
+    if request.method == "POST":
+        db.delete_bill(g.user["id"], bill_id, db_file=app.config["DATABASE"])
+        if bill["expense_id"]:
+            db.delete_expense(g.user["id"], bill["expense_id"], db_file=app.config["DATABASE"])
+        flash("Bill deleted.")
+        return redirect(url_for("bills"))
+    return render_template("bill_delete.html", bill=bill)
+
+
+@app.route("/owing")
+@login_required
+def owing():
+    return render_template("owing.html", owing=owing_totals())
 
 
 # TODO (Ahmed):  /expenses             list page with filters      (use @login_required and g.user["id"])

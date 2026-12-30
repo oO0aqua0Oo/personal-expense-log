@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Delete bill{% endblock %}
+{% block content %}
+<h1>Delete this bill?</h1>
+<p><strong>{{ bill.title }}</strong> · {{ bill.date }} · RM {{ "%.2f"|format(bill.total_amount) }} ·
+   {{ bill.shares|length }} {{ "person" if bill.shares|length == 1 else "people" }}</p>
+<p>This removes everyone's shares and paid/unpaid records.
+   {% if bill.expense_id %}Your share's expense (RM {{ "%.2f"|format(bill.owner_share) }}) will be removed too.{% endif %}</p>
+<form method="post" class="inline-form">
+    <button type="submit" class="danger-button">Yes, delete</button>
+</form>
+<a href="{{ url_for('bill_detail', bill_id=bill.id) }}">Cancel</a>
+{% endblock %}

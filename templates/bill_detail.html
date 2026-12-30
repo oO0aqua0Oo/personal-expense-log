@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}{{ bill.title }}{% endblock %}
+{% block content %}
+<h1>{{ bill.title }}</h1>
+<p>{{ bill.date }} · Total <strong>RM {{ "%.2f"|format(bill.total_amount) }}</strong> ·
+   split {{ "equally" if bill.split_method == "equal" else "by custom amounts" }}
+   {% if bill.owner_share %}· your share RM {{ "%.2f"|format(bill.owner_share) }} (added to your expenses){% endif %}
+   {% if bill.note %}<br>{{ bill.note }}{% endif %}</p>
+
+{% if not g.user.bank_account and not g.user.qr_filename %}
+<p class="flash-error">Tip: add your bank details or payment QR on your <a href="{{ url_for('profile') }}">profile</a>
+   so they're included in the WhatsApp message.</p>
+{% endif %}
+
+<table class="data-table">
+    <thead>
+        <tr><th>Name</th><th>Phone</th><th class="number">Share (RM)</th><th>Status</th><th>Send</th><th></th></tr>
+    </thead>
+    <tbody>
+        {% for share in bill.shares %}
+        <tr>
+            <td>{{ share.name }}</td>
+            <td>{{ share.phone }}</td>
+            <td class="number">{{ "%.2f"|format(share.amount) }}</td>
+            <td>
+                {% if share.status == "Paid" %}<span class="paid">Paid {{ share.paid_date }}</span>
+                {% else %}<span class="unpaid">Unpaid</span>{% endif %}
+            </td>
+            <td>
+                {% if share.status != "Paid" %}
+                <a href="{{ share.whatsapp_link }}" target="_blank" rel="noopener" class="whatsapp-button"
+                   data-message="{{ share.message }}">Send via WhatsApp</a>
+                {% endif %}
+            </td>
+            <td>
+                <form method="post" action="{{ url_for('mark_share', bill_id=bill.id, share_id=share.id) }}" class="inline-form">
+                    {% if share.status == "Paid" %}
+                    <input type="hidden" name="paid" value="no">
+                    <button type="submit" class="secondary-button small">Mark unpaid</button>
+                    {% else %}
+                    <input type="hidden" name="paid" value="yes">
+                    <button type="submit" class="small-button">Mark paid</button>
+                    {% endif %}
+                </form>
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+
+{% if g.user.qr_filename %}
+<div class="qr-share">
+    <h2>Your payment QR</h2>
+    <p><small>WhatsApp links can't attach pictures, so send your QR with the message:
+       <strong>Download</strong> it and attach it in WhatsApp. On a phone, <strong>Share QR</strong> can send the picture straight to WhatsApp.</small></p>
+    <img src="{{ url_for('static', filename='uploads/qr/' ~ g.user.qr_filename) }}" alt="Your payment QR code" class="qr-image" id="qr-image">
+    <a href="{{ url_for('static', filename='uploads/qr/' ~ g.user.qr_filename) }}" download="payment-qr" class="button-link">Download QR</a>
+    <button type="button" class="button-link" id="share-qr" hidden>Share QR</button>
+</div>
+{% endif %}
+
+<p><a href="{{ url_for('bills') }}">Back to bills</a> ·
+   <a href="{{ url_for('delete_bill', bill_id=bill.id) }}" class="danger-link">Delete bill</a></p>
+
+<script>
+// "Share QR" only appears where the browser can share pictures (mostly phones).
+// It sends the QR picture together with a short message to an app the user picks, e.g. WhatsApp.
+const shareButton = document.getElementById("share-qr");
+const qrImage = document.getElementById("qr-image");
+if (shareButton && qrImage && navigator.canShare) {
+    fetch(qrImage.src).then(r => r.blob()).then(blob => {
+        const file = new File([blob], "payment-qr." + (blob.type === "image/png" ? "png" : "jpg"), { type: blob.type });
+        if (navigator.canShare({ files: [file] })) {
+            shareButton.hidden = false;
+            shareButton.addEventListener("click", () => {
+                navigator.share({ files: [file], text: "My payment QR for " + {{ bill.title|tojson }} }).catch(() => {});
+            });
+        }
+    });
+}
+</script>
+{% endblock %}

@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Owing{% endblock %}
+{% block content %}
+<h1>Owing</h1>
+
+<div class="overview">
+    <div class="card card-good"><span>Friends owe you</span><strong>RM {{ "%.2f"|format(owing.owed_to_me_total) }}</strong></div>
+    <div class="card card-bad"><span>You owe</span><strong>RM {{ "%.2f"|format(owing.i_owe_total) }}</strong></div>
+</div>
+
+<h2>Owed to you</h2>
+{% if owing.owed_to_me %}
+<table class="data-table">
+    <thead><tr><th>Person</th><th>Phone</th><th>Bill</th><th>Date</th><th class="number">Amount (RM)</th><th></th></tr></thead>
+    <tbody>
+        {% for share in owing.owed_to_me %}
+        <tr>
+            <td>{{ share.name }}</td>
+            <td>{{ share.phone }}</td>
+            <td><a href="{{ url_for('bill_detail', bill_id=share.bill_id) }}">{{ share.title }}</a></td>
+            <td>{{ share.date }}</td>
+            <td class="number">{{ "%.2f"|format(share.amount) }}</td>
+            <td>
+                <form method="post" action="{{ url_for('mark_share', bill_id=share.bill_id, share_id=share.id) }}" class="inline-form">
+                    <input type="hidden" name="paid" value="yes">
+                    <input type="hidden" name="back" value="{{ url_for('owing') }}">
+                    <button type="submit" class="small-button">Mark paid</button>
+                </form>
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p>Nobody owes you anything right now.</p>
+{% endif %}
+
+<h2>You owe</h2>
+<p><small>Bills other users made that include your phone number ({{ g.user.phone }}).</small></p>
+{% if owing.i_owe %}
+<table class="data-table">
+    <thead><tr><th>Pay to</th><th>Bill</th><th>Date</th><th class="number">Amount (RM)</th><th></th></tr></thead>
+    <tbody>
+        {% for share in owing.i_owe %}
+        <tr>
+            <td>{{ share.owner_name or share.owner_username }}</td>
+            <td>{{ share.title }}</td>
+            <td>{{ share.date }}</td>
+            <td class="number">{{ "%.2f"|format(share.amount) }}</td>
+            <td><a href="{{ url_for('pay', username=share.owner_username) }}">How to pay</a></td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+<p><small>Once you've paid, the person who made the bill marks it as paid.</small></p>
+{% else %}
+<p>You don't owe anyone right now.</p>
+{% endif %}
+{% endblock %}
