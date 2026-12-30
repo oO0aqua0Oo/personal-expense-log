@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {# Used for adding, and later for editing. The route passes in:
-   page_title, expense (date, amount, category, note), categories, errors #}
+   page_title, expense, categories, payment_methods, recurring_options, errors #}
 {% block title %}{{ page_title }}{% endblock %}
 {% block content %}
 <h1>{{ page_title }}</h1>
@@ -28,6 +28,26 @@
         <option value="{{ category }}" {% if category == expense.category %}selected{% endif %}>{{ category }}</option>
         {% endfor %}
     </select>
+
+    <label for="payment_method">Payment method</label>
+    <select id="payment_method" name="payment_method" required>
+        <option value="">-- How did you pay? --</option>
+        {% for method in payment_methods %}
+        <option value="{{ method }}" {% if method == expense.payment_method %}selected{% endif %}>{{ method }}</option>
+        {% endfor %}
+    </select>
+
+    <label for="merchant">Merchant / shop (optional)</label>
+    <input type="text" id="merchant" name="merchant" value="{{ expense.merchant }}" maxlength="60"
+           placeholder="e.g. MMU Cyber Print, Mamak Bistro">
+
+    <label for="recurring">Recurring</label>
+    <select id="recurring" name="recurring">
+        {% for option in recurring_options %}
+        <option value="{{ option }}" {% if option == expense.recurring %}selected{% endif %}>{{ option }}</option>
+        {% endfor %}
+    </select>
+    <small>For regular costs like a phone bill or subscription</small>
 
     <label for="note">Note (optional)</label>
     <input type="text" id="note" name="note" value="{{ expense.note }}">

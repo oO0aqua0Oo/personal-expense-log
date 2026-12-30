@@ -21,6 +21,9 @@ class TestAddForm(unittest.TestCase):
             "amount": "12.50",
             "category": "Food",
             "note": "Nasi lemak",
+            "payment_method": "Cash",
+            "merchant": "Mamak Bistro",
+            "recurring": "No",
         }
 
     def saved_expenses(self):
@@ -58,6 +61,26 @@ class TestAddForm(unittest.TestCase):
         response = self.client.post("/add", data=self.valid_form, follow_redirects=True)
         self.assertIn("Expense added.", response.text)
         self.assertNotIn("Expense added.", self.client.get("/").text)
+
+    def test_extra_details_are_saved(self):
+        self.valid_form.update(payment_method="E-wallet (TNG, GrabPay, etc.)", recurring="Monthly")
+        self.client.post("/add", data=self.valid_form)
+        saved = self.saved_expenses()[0]
+        self.assertEqual(saved["payment_method"], "E-wallet (TNG, GrabPay, etc.)")
+        self.assertEqual(saved["merchant"], "Mamak Bistro")
+        self.assertEqual(saved["recurring"], "Monthly")
+        self.assertRegex(saved["created_at"], r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$")
+
+    def test_payment_method_required_and_merchant_optional(self):
+        self.valid_form.update(payment_method="", merchant="")
+        response = self.client.post("/add", data=self.valid_form)
+        self.assertIn("Payment method is required.", response.text)
+        self.assertEqual(self.saved_expenses(), [])
+
+    def test_invalid_recurring_rejected(self):
+        self.valid_form["recurring"] = "Daily"
+        response = self.client.post("/add", data=self.valid_form)
+        self.assertIn("Recurring must be one of", response.text)
 
     def test_note_is_optional(self):
         self.valid_form["note"] = ""

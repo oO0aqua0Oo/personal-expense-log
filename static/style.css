@@ -81,3 +81,28 @@ main {
 
 .details-table th { text-align: left; padding: 6px 16px 6px 0; color: #555; }
 .details-table td { padding: 6px 0; }
+
+.overview { display: flex; gap: 12px; flex-wrap: wrap; margin: 16px 0; }
+.card {
+    background: #fff; border: 1px solid #dde2ea; border-radius: 6px;
+    padding: 12px 16px; min-width: 140px; display: flex; flex-direction: column; gap: 4px;
+}
+.card span { color: #666; font-size: 0.9em; }
+.card strong { font-size: 1.3em; }
+.card-good strong { color: #1b5e20; }
+.card-bad strong { color: #b00020; }
+
+.button-link {
+    display: inline-block; background: #1f3a5f; color: #fff; text-decoration: none;
+    padding: 8px 14px; border-radius: 4px; margin-right: 8px;
+}
+.button-link:hover { background: #2c5282; }
+
+.data-table { border-collapse: collapse; width: 100%; background: #fff; }
+.data-table th, .data-table td { padding: 8px 10px; border-bottom: 1px solid #e5e8ee; text-align: left; }
+.data-table .number { text-align: right; }
+
+.danger-button {
+    background: #b00020; color: #fff; border: none; border-radius: 4px;
+    padding: 8px 14px; font: inherit; cursor: pointer; margin-right: 12px;
+}

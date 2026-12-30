@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Income{% endblock %}
+{% block content %}
+<h1>Income</h1>
+<p>Received in {{ month_name }}: <strong>RM {{ "%.2f"|format(month_total) }}</strong></p>
+<p><a href="{{ url_for('add_income') }}" class="button-link">+ Add income</a></p>
+
+{% if records %}
+<table class="data-table">
+    <thead>
+        <tr><th>Date</th><th>Source</th><th>Note</th><th class="number">Amount (RM)</th><th></th></tr>
+    </thead>
+    <tbody>
+        {% for record in records %}
+        <tr>
+            <td>{{ record.date }}</td>
+            <td>{{ record.source }}</td>
+            <td>{{ record.note }}</td>
+            <td class="number">{{ "%.2f"|format(record.amount) }}</td>
+            <td>
+                <a href="{{ url_for('edit_income', income_id=record.id) }}">Edit</a> ·
+                <a href="{{ url_for('delete_income', income_id=record.id) }}">Delete</a>
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p>No income recorded yet. Add your allowance, scholarship or part-time pay to see your balance.</p>
+{% endif %}
+{% endblock %}
