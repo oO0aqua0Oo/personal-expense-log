@@ -7,6 +7,8 @@ Tables:
   users     - one row per account (login details + profile)
   expenses  - one row per expense; user_id says which user it belongs to
   income    - one row per income (allowance, salary...); also has user_id
+  bills       - one row per split bill; owner_id is the user who paid
+  bill_shares - one row per person in a bill (identified by phone number), with paid/unpaid status
 """
 import sqlite3
 from contextlib import contextmanager
@@ -82,6 +84,36 @@ def init_db(db_file=DATABASE_FILE):
                 amount   REAL NOT NULL,
                 source   TEXT NOT NULL,
                 note     TEXT DEFAULT ''
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS bills (
+                id           INTEGER PRIMARY KEY AUTOINCREMENT,
+                owner_id     INTEGER NOT NULL REFERENCES users(id),
+                title        TEXT NOT NULL,
+                date         TEXT NOT NULL,
+                total_amount REAL NOT NULL,
+                split_method TEXT NOT NULL,
+                owner_share  REAL NOT NULL DEFAULT 0,
+                expense_id   INTEGER,
+                note         TEXT DEFAULT '',
+                created_at   TEXT DEFAULT ''
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS bill_shares (
+                id        INTEGER PRIMARY KEY AUTOINCREMENT,
+                bill_id   INTEGER NOT NULL REFERENCES bills(id) ON DELETE CASCADE,
+                name      TEXT NOT NULL,
+                phone     TEXT NOT NULL,
+                phone_key TEXT NOT NULL,
+                amount    REAL NOT NULL,
+                status    TEXT NOT NULL DEFAULT 'Unpaid',
+                paid_date TEXT DEFAULT ''
             )
             """
         )
@@ -318,3 +350,116 @@ def total_expenses(user_id, start_date, end_date, db_file=DATABASE_FILE):
             (user_id, start_date, end_date),
         ).fetchone()
     return round(row["total"], 2)
+
+
+# ---------------------------------------------------------------- bills ----
+
+def add_bill(owner_id, title, date, total_amount, split_method, owner_share, shares, note="", expense_id=None,
+             db_file=DATABASE_FILE):
+    """Save a bill and everyone's share in one go, and return the bill's id.
+
+    shares: list of dicts with name, phone, phone_key and amount.
+    """
+    created_at = datetime.now().isoformat(sep=" ", timespec="seconds")
+    with open_db(db_file) as conn:
+        cursor = conn.execute(
+            "INSERT INTO bills (owner_id, title, date, total_amount, split_method, owner_share, expense_id, note,"
+            " created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (owner_id, title, date, round(float(total_amount), 2), split_method, round(float(owner_share), 2),
+             expense_id, note or "", created_at),
+        )
+        bill_id = cursor.lastrowid
+        conn.executemany(
+            "INSERT INTO bill_shares (bill_id, name, phone, phone_key, amount) VALUES (?, ?, ?, ?, ?)",
+            [(bill_id, s["name"], s["phone"], s["phone_key"], round(float(s["amount"]), 2)) for s in shares],
+        )
+        return bill_id
+
+
+def get_bill(owner_id, bill_id, db_file=DATABASE_FILE):
+    """Return one of this user's bills as a dict with a 'shares' list, or None."""
+    with open_db(db_file) as conn:
+        row = conn.execute("SELECT * FROM bills WHERE id = ? AND owner_id = ?", (bill_id, owner_id)).fetchone()
+        if row is None:
+            return None
+        bill = dict(row)
+        bill["shares"] = [dict(r) for r in conn.execute(
+            "SELECT * FROM bill_shares WHERE bill_id = ? ORDER BY id", (bill_id,))]
+    return bill
+
+
+def list_bills(owner_id, db_file=DATABASE_FILE):
+    """This user's bills, newest first, each with how much is still unpaid."""
+    with open_db(db_file) as conn:
+        rows = conn.execute(
+            """
+            SELECT b.*,
+                   COUNT(s.id) AS people,
+                   COALESCE(SUM(CASE WHEN s.status = 'Unpaid' THEN s.amount END), 0) AS outstanding
+            FROM bills b LEFT JOIN bill_shares s ON s.bill_id = b.id
+            WHERE b.owner_id = ?
+            GROUP BY b.id
+            ORDER BY b.date DESC, b.id DESC
+            """,
+            (owner_id,),
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def set_share_paid(owner_id, share_id, paid, paid_date="", db_file=DATABASE_FILE):
+    """Mark a share as Paid (with the date) or back to Unpaid. Only the bill's owner can do this."""
+    with open_db(db_file) as conn:
+        cursor = conn.execute(
+            """
+            UPDATE bill_shares SET status = ?, paid_date = ?
+            WHERE id = ? AND bill_id IN (SELECT id FROM bills WHERE owner_id = ?)
+            """,
+            ("Paid" if paid else "Unpaid", paid_date if paid else "", share_id, owner_id),
+        )
+        return cursor.rowcount == 1
+
+
+def delete_bill(owner_id, bill_id, db_file=DATABASE_FILE):
+    """Delete a bill and its shares. Returns True if deleted."""
+    with open_db(db_file) as conn:
+        found = conn.execute("SELECT id FROM bills WHERE id = ? AND owner_id = ?", (bill_id, owner_id)).fetchone()
+        if found is None:
+            return False
+        conn.execute("DELETE FROM bill_shares WHERE bill_id = ?", (bill_id,))
+        conn.execute("DELETE FROM bills WHERE id = ?", (bill_id,))
+        return True
+
+
+def list_owed_to_me(owner_id, db_file=DATABASE_FILE):
+    """Unpaid shares in this user's bills: who owes them money, and for which bill."""
+    with open_db(db_file) as conn:
+        rows = conn.execute(
+            """
+            SELECT s.id, s.name, s.phone, s.phone_key, s.amount, b.id AS bill_id, b.title, b.date
+            FROM bill_shares s JOIN bills b ON b.id = s.bill_id
+            WHERE b.owner_id = ? AND s.status = 'Unpaid'
+            ORDER BY b.date DESC, s.id
+            """,
+            (owner_id,),
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def list_i_owe(user_id, my_phone_key, db_file=DATABASE_FILE):
+    """Unpaid shares in OTHER users' bills that have this user's phone number."""
+    if not my_phone_key:
+        return []
+    with open_db(db_file) as conn:
+        rows = conn.execute(
+            """
+            SELECT s.id, s.amount, b.title, b.date, u.username AS owner_username,
+                   u.full_name AS owner_name, u.phone AS owner_phone
+            FROM bill_shares s
+            JOIN bills b ON b.id = s.bill_id
+            JOIN users u ON u.id = b.owner_id
+            WHERE s.phone_key = ? AND s.status = 'Unpaid' AND b.owner_id != ?
+            ORDER BY b.date DESC, s.id
+            """,
+            (my_phone_key, user_id),
+        ).fetchall()
+    return [dict(row) for row in rows]

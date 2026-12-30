@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}Split a bill{% endblock %}
+{% block content %}
+<h1>Split a bill</h1>
+<p>You paid the whole bill; the app works out everyone's share and helps you ask them through WhatsApp.</p>
+{% include "_errors.html" %}
+
+<form method="post" class="bill-form">
+    <div class="expense-form">
+        <label for="title">What was it for?</label>
+        <input type="text" id="title" name="title" value="{{ form.title }}" maxlength="60" required
+               placeholder="e.g. Dinner at Mamak">
+
+        <label for="date">Date</label>
+        <input type="date" id="date" name="date" value="{{ form.date }}" required>
+
+        <label for="total">Total bill (RM)</label>
+        <input type="number" id="total" name="total" step="0.01" min="0.01" value="{{ form.total }}" required>
+
+        <label>How to split</label>
+        <label class="radio"><input type="radio" name="split_method" value="equal"
+               {% if form.split_method != 'custom' %}checked{% endif %}> Equally</label>
+        <label class="radio"><input type="radio" name="split_method" value="custom"
+               {% if form.split_method == 'custom' %}checked{% endif %}> Custom amounts (type each share below)</label>
+
+        <label class="radio"><input type="checkbox" name="include_me" value="yes"
+               {% if form.include_me == 'yes' %}checked{% endif %}> Include me in the split</label>
+        <small>Your share is added to your expenses automatically.</small>
+
+        <label for="category">Category of your share</label>
+        <select id="category" name="category">
+            <option value="">-- Choose --</option>
+            {% for category in categories %}
+            <option value="{{ category }}" {% if category == form.category %}selected{% endif %}>{{ category }}</option>
+            {% endfor %}
+        </select>
+
+        <label for="payment_method">How did you pay the bill?</label>
+        <select id="payment_method" name="payment_method">
+            <option value="">-- Choose --</option>
+            {% for method in payment_methods %}
+            <option value="{{ method }}" {% if method == form.payment_method %}selected{% endif %}>{{ method }}</option>
+            {% endfor %}
+        </select>
+
+        <label for="my_share">Your share (RM), only for custom amounts</label>
+        <input type="number" id="my_share" name="my_share" step="0.01" min="0" value="{{ form.my_share }}">
+
+        <label for="note">Note (optional)</label>
+        <input type="text" id="note" name="note" value="{{ form.note }}">
+    </div>
+
+    <h2>Who shared it with you?</h2>
+    <p><small>Fill in as many rows as you need; empty rows are ignored. Phone numbers are used to send WhatsApp messages.</small></p>
+    <table class="data-table people-table">
+        <thead><tr><th>#</th><th>Name</th><th>Phone number</th><th>Amount (RM), custom only</th></tr></thead>
+        <tbody>
+            {% for i in rows %}
+            <tr>
+                <td>{{ i + 1 }}</td>
+                <td><input type="text" name="name_{{ i }}" value="{{ form['name_' ~ i] }}" maxlength="40"></td>
+                <td><input type="tel" name="phone_{{ i }}" value="{{ form['phone_' ~ i] }}" placeholder="012-3456789"></td>
+                <td><input type="number" name="amount_{{ i }}" step="0.01" min="0.01" value="{{ form['amount_' ~ i] }}"></td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <p><button type="submit" class="button-link">Save bill</button>
+       <a href="{{ url_for('bills') }}">Cancel</a></p>
+</form>
+{% endblock %}

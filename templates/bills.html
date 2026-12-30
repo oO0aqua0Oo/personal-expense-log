@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Split bills{% endblock %}
+{% block content %}
+<h1>Split bills</h1>
+<p><a href="{{ url_for('new_bill') }}" class="button-link">+ Split a bill</a>
+   <a href="{{ url_for('owing') }}">See who owes what</a></p>
+
+{% if bills %}
+<table class="data-table">
+    <thead>
+        <tr><th>Date</th><th>Bill</th><th>People</th><th class="number">Total (RM)</th>
+            <th class="number">Still owed (RM)</th><th></th></tr>
+    </thead>
+    <tbody>
+        {% for bill in bills %}
+        <tr>
+            <td>{{ bill.date }}</td>
+            <td><a href="{{ url_for('bill_detail', bill_id=bill.id) }}">{{ bill.title }}</a></td>
+            <td>{{ bill.people }}</td>
+            <td class="number">{{ "%.2f"|format(bill.total_amount) }}</td>
+            <td class="number">{% if bill.outstanding %}{{ "%.2f"|format(bill.outstanding) }}{% else %}<span class="paid">All paid</span>{% endif %}</td>
+            <td><a href="{{ url_for('bill_detail', bill_id=bill.id) }}">Open</a></td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p>No split bills yet. Paid for a group meal or a shared Grab? Split it so everyone pays you back.</p>
+{% endif %}
+{% endblock %}
