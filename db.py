@@ -78,7 +78,7 @@ def init_db(db_file=DATABASE_FILE):
 PROFILE_FIELDS = ["full_name", "student_id", "phone", "email", "bank_name", "bank_account"]
 
 
-def add_user(username, password_hash, security_question, security_answer_hash, db_file=DATABASE_FILE):
+def add_user(username, password_hash, security_question, security_answer_hash, phone="", db_file=DATABASE_FILE):
     """Create an account and return its id, or None if the username is already taken.
 
     Passwords and security answers must already be hashed (see auth.py).
@@ -86,9 +86,9 @@ def add_user(username, password_hash, security_question, security_answer_hash, d
     try:
         with open_db(db_file) as conn:
             cursor = conn.execute(
-                "INSERT INTO users (username, password_hash, security_question, security_answer_hash)"
-                " VALUES (?, ?, ?, ?)",
-                (username, password_hash, security_question, security_answer_hash),
+                "INSERT INTO users (username, password_hash, security_question, security_answer_hash, phone)"
+                " VALUES (?, ?, ?, ?, ?)",
+                (username, password_hash, security_question, security_answer_hash, (phone or "").strip()),
             )
             return cursor.lastrowid
     except sqlite3.IntegrityError:  # UNIQUE username

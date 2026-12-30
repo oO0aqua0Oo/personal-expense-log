@@ -9,6 +9,7 @@ from app import app
 PASSWORD = "secret123"
 ANSWER = "Kuala Lumpur"
 QUESTION = "In which city were you born?"
+PHONE = "012-3456789"
 
 
 def set_up_app(test):
@@ -28,7 +29,8 @@ def set_up_app(test):
 def make_user(test, username="aqil"):
     """Create an account directly in the database and return its id."""
     return db.add_user(
-        username, auth.hash_password(PASSWORD), QUESTION, auth.hash_answer(ANSWER), db_file=test.db_file
+        username, auth.hash_password(PASSWORD), QUESTION, auth.hash_answer(ANSWER), phone=PHONE,
+        db_file=test.db_file
     )
 
 

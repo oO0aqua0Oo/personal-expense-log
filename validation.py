@@ -79,16 +79,30 @@ USERNAME_PATTERN = re.compile(r"^[A-Za-z0-9_]{3,20}$")
 EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
-def validate_registration(username, password, confirm_password, question, answer):
+def validate_registration(username, password, confirm_password, question, answer, phone):
     """Check the Register form."""
     errors = []
     if not username or not username.strip():
         errors.append("Username is required.")
     elif not USERNAME_PATTERN.match(username.strip()):
         errors.append("Username must be 3-20 characters: letters, numbers or _ only.")
+    phone_error = _check_phone(phone)
+    if phone_error:
+        errors.append(phone_error)
     errors += validate_new_password(password, confirm_password)
     errors += validate_security_answer(question, answer)
     return errors
+
+
+def _check_phone(phone):
+    """Phone is required (bills are sent through WhatsApp). Return an error message or None."""
+    phone = (phone or "").strip()
+    if not phone:
+        return "Phone number is required."
+    digits = re.sub(r"[\s-]", "", phone)
+    if not re.fullmatch(r"\+?[0-9]{9,15}", digits):
+        return "Phone number must be 9-15 digits, e.g. 012-3456789 or +60123456789."
+    return None
 
 
 def validate_new_password(password, confirm_password):
@@ -118,7 +132,7 @@ def validate_security_answer(question, answer):
 # ------------------------------------------------------------- profile ----
 
 def validate_profile(profile):
-    """Check the Profile form. All fields are optional, but must be valid if filled in."""
+    """Check the Profile form. Phone is required; the other fields are optional but must be valid if filled in."""
     errors = []
     full_name = (profile.get("full_name") or "").strip()
     student_id = (profile.get("student_id") or "").strip()
@@ -131,10 +145,9 @@ def validate_profile(profile):
         errors.append("Name must be 100 characters or fewer.")
     if student_id and not re.fullmatch(r"[A-Za-z0-9]{5,15}", student_id):
         errors.append("Student ID must be 5-15 letters or numbers.")
-    if phone:
-        digits = re.sub(r"[\s-]", "", phone)
-        if not re.fullmatch(r"\+?[0-9]{9,15}", digits):
-            errors.append("Phone number must be 9-15 digits, e.g. 012-3456789 or +60123456789.")
+    phone_error = _check_phone(phone)
+    if phone_error:
+        errors.append(phone_error)
     if email and (len(email) > 254 or not EMAIL_PATTERN.match(email)):
         errors.append("Email address is not valid.")
     if len(bank_name) > 50:

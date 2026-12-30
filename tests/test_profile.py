@@ -40,9 +40,15 @@ class TestProfile(unittest.TestCase):
             self.assertIn(message, response.text)
         self.assertEqual(self.user()["full_name"], "")  # nothing saved
 
-    def test_all_fields_optional(self):
-        response = self.client.post("/profile", data={})
+    def test_only_phone_is_required(self):
+        response = self.client.post("/profile", data={"phone": "0123456789"})
         self.assertEqual(response.status_code, 302)
+
+    def test_phone_cannot_be_removed(self):
+        self.form["phone"] = ""
+        response = self.client.post("/profile", data=self.form)
+        self.assertIn("Phone number is required.", response.text)
+        self.assertEqual(self.user()["phone"], "012-3456789")  # still the phone from registration
 
 
 class TestQrUpload(unittest.TestCase):

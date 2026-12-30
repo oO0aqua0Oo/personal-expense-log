@@ -28,7 +28,7 @@ Then open http://127.0.0.1:5000 in your browser.
 
 | Page | What it does |
 |---|---|
-| `/register` | Create an account: username, password, security question |
+| `/register` | Create an account: username, phone number (required, for WhatsApp), password, security question |
 | `/login`, Sign out | Log in / out (sign out is a POST button in the navigation bar) |
 | `/forgot-password` | Username → answer security question → set a new password |
 | `/change-password` | Change password while logged in |

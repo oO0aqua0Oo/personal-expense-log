@@ -49,18 +49,19 @@ def home():
 @app.route("/register", methods=["GET", "POST"])
 def register():
     errors = []
-    form = {"username": "", "security_question": ""}
+    form = {"username": "", "phone": "", "security_question": ""}
 
     if request.method == "POST":
         form = {
             "username": request.form.get("username", "").strip(),
+            "phone": request.form.get("phone", "").strip(),
             "security_question": request.form.get("security_question", ""),
         }
         password = request.form.get("password", "")
         answer = request.form.get("security_answer", "")
         errors = validate_registration(
             form["username"], password, request.form.get("confirm_password", ""),
-            form["security_question"], answer,
+            form["security_question"], answer, form["phone"],
         )
         if not errors:
             user_id = db.add_user(
@@ -68,6 +69,7 @@ def register():
                 auth.hash_password(password),
                 form["security_question"],
                 auth.hash_answer(answer),
+                phone=form["phone"],
                 db_file=app.config["DATABASE"],
             )
             if user_id is None:
