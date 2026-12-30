@@ -2,27 +2,19 @@
 
 Each test uses its own temporary database file, so the real expenses.db is never touched.
 """
-import os
-import tempfile
 import unittest
 from datetime import date, timedelta
 
 import db
-from app import app
 from constants import CATEGORIES
+from tests.helpers import log_in, make_user, set_up_app
 
 
 class TestAddForm(unittest.TestCase):
     def setUp(self):
-        self.folder = tempfile.TemporaryDirectory()
-        self.addCleanup(self.folder.cleanup)
-        self.db_file = os.path.join(self.folder.name, "test.db")
-        db.init_db(self.db_file)
-
-        old_database = app.config["DATABASE"]
-        self.addCleanup(app.config.update, DATABASE=old_database)
-        app.config.update(TESTING=True, DATABASE=self.db_file)
-        self.client = app.test_client()
+        self.client = set_up_app(self)
+        self.user_id = make_user(self)
+        log_in(self.client)
 
         self.valid_form = {
             "date": "2024-01-05",
@@ -32,7 +24,7 @@ class TestAddForm(unittest.TestCase):
         }
 
     def saved_expenses(self):
-        return db.list_expenses(db_file=self.db_file)
+        return db.list_expenses(self.user_id, db_file=self.db_file)
 
     def test_form_shows_today_and_all_categories(self):
         response = self.client.get("/add")
@@ -40,6 +32,12 @@ class TestAddForm(unittest.TestCase):
         self.assertIn(f'value="{date.today().isoformat()}"', response.text)
         for category in CATEGORIES:
             self.assertIn(f'<option value="{category}"', response.text)
+
+    def test_must_be_logged_in(self):
+        self.client.post("/logout")
+        response = self.client.get("/add")
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.location, "/login?next=/add")
 
     def test_nav_links_to_add_page(self):
         self.assertIn('<a href="/add">Add Expense</a>', self.client.get("/").text)

@@ -1,8 +1,19 @@
-"""Input validation.  Owner: Aqil Lutfi"""
+"""Input validation.  Owner: Aqil Lutfi
+
+Each validate_... function returns a list of error messages.
+An empty list means the input is valid.
+"""
 import math
+import re
 from datetime import date, datetime
 
-from constants import CATEGORIES, DATE_FORMAT
+from constants import (
+    CATEGORIES,
+    DATE_FORMAT,
+    QR_ALLOWED_EXTENSIONS,
+    QR_MAX_BYTES,
+    SECURITY_QUESTIONS,
+)
 
 
 def validate_expense(date_text, amount_text, category):
@@ -60,3 +71,93 @@ def _check_category(category):
     if category not in CATEGORIES:
         return "Category must be one of: " + ", ".join(CATEGORIES) + "."
     return None
+
+
+# ------------------------------------------------------- user accounts ----
+
+USERNAME_PATTERN = re.compile(r"^[A-Za-z0-9_]{3,20}$")
+EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def validate_registration(username, password, confirm_password, question, answer):
+    """Check the Register form."""
+    errors = []
+    if not username or not username.strip():
+        errors.append("Username is required.")
+    elif not USERNAME_PATTERN.match(username.strip()):
+        errors.append("Username must be 3-20 characters: letters, numbers or _ only.")
+    errors += validate_new_password(password, confirm_password)
+    errors += validate_security_answer(question, answer)
+    return errors
+
+
+def validate_new_password(password, confirm_password):
+    """Check a new password (Register, Change password, Reset password)."""
+    if not password:
+        return ["Password is required."]
+    errors = []
+    if len(password) < 8:
+        errors.append("Password must be at least 8 characters.")
+    if not re.search(r"[A-Za-z]", password) or not re.search(r"[0-9]", password):
+        errors.append("Password must contain at least one letter and one number.")
+    if password != confirm_password:
+        errors.append("The two passwords do not match.")
+    return errors
+
+
+def validate_security_answer(question, answer):
+    """Check the security question and answer chosen at registration."""
+    errors = []
+    if question not in SECURITY_QUESTIONS:
+        errors.append("Please choose a security question.")
+    if not answer or len(answer.strip()) < 2:
+        errors.append("Security answer must be at least 2 characters.")
+    return errors
+
+
+# ------------------------------------------------------------- profile ----
+
+def validate_profile(profile):
+    """Check the Profile form. All fields are optional, but must be valid if filled in."""
+    errors = []
+    full_name = (profile.get("full_name") or "").strip()
+    student_id = (profile.get("student_id") or "").strip()
+    phone = (profile.get("phone") or "").strip()
+    email = (profile.get("email") or "").strip()
+    bank_name = (profile.get("bank_name") or "").strip()
+    bank_account = (profile.get("bank_account") or "").strip()
+
+    if len(full_name) > 100:
+        errors.append("Name must be 100 characters or fewer.")
+    if student_id and not re.fullmatch(r"[A-Za-z0-9]{5,15}", student_id):
+        errors.append("Student ID must be 5-15 letters or numbers.")
+    if phone:
+        digits = re.sub(r"[\s-]", "", phone)
+        if not re.fullmatch(r"\+?[0-9]{9,15}", digits):
+            errors.append("Phone number must be 9-15 digits, e.g. 012-3456789 or +60123456789.")
+    if email and (len(email) > 254 or not EMAIL_PATTERN.match(email)):
+        errors.append("Email address is not valid.")
+    if len(bank_name) > 50:
+        errors.append("Bank name must be 50 characters or fewer.")
+    if bank_account and not re.fullmatch(r"[0-9]{6,20}", re.sub(r"[\s-]", "", bank_account)):
+        errors.append("Bank account number must be 6-20 digits.")
+    if bank_account and not bank_name:
+        errors.append("Please enter the bank name for this account number.")
+    return errors
+
+
+def validate_qr_upload(filename, file_bytes):
+    """Check an uploaded QR picture: PNG or JPG, at most 2 MB, and really an image."""
+    if not filename:
+        return ["Please choose a picture to upload."]
+    extension = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+    if extension not in QR_ALLOWED_EXTENSIONS:
+        return ["QR code must be a PNG or JPG picture."]
+    if len(file_bytes) > QR_MAX_BYTES:
+        return ["QR code picture must be 2 MB or smaller."]
+    # Check the file's first bytes, so a renamed non-image file is rejected
+    is_png = file_bytes.startswith(b"\x89PNG\r\n\x1a\n")
+    is_jpg = file_bytes.startswith(b"\xff\xd8\xff")
+    if not (is_png or is_jpg):
+        return ["The file is not a valid PNG or JPG picture."]
+    return []

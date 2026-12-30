@@ -7,3 +7,6 @@ expenses.db
 .vscode/
 .idea/
 .DS_Store
+
+# Uploaded QR pictures (each person has their own)
+static/uploads/

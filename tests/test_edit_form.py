@@ -2,29 +2,21 @@
 
 Each test uses its own temporary database file, so the real expenses.db is never touched.
 """
-import os
-import tempfile
 import unittest
 
 import db
-from app import app
+from tests.helpers import log_in, make_user, set_up_app
 
 
 class TestEditForm(unittest.TestCase):
     def setUp(self):
-        self.folder = tempfile.TemporaryDirectory()
-        self.addCleanup(self.folder.cleanup)
-        self.db_file = os.path.join(self.folder.name, "test.db")
-        db.init_db(self.db_file)
-
-        old_database = app.config["DATABASE"]
-        self.addCleanup(app.config.update, DATABASE=old_database)
-        app.config.update(TESTING=True, DATABASE=self.db_file)
-        self.client = app.test_client()
+        self.client = set_up_app(self)
+        self.user_id = make_user(self)
+        log_in(self.client)
 
         # Two expenses, so we can check that only the chosen one changes
-        self.expense_id = db.add_expense("2024-01-05", 12.5, "Food", "Nasi lemak", db_file=self.db_file)
-        self.other_id = db.add_expense("2024-01-06", 30, "Books", "Notebook", db_file=self.db_file)
+        self.expense_id = db.add_expense(self.user_id, "2024-01-05", 12.5, "Food", "Nasi lemak", db_file=self.db_file)
+        self.other_id = db.add_expense(self.user_id, "2024-01-06", 30, "Books", "Notebook", db_file=self.db_file)
         self.url = f"/edit/{self.expense_id}"
         self.new_form = {
             "date": "2024-02-10",
@@ -34,7 +26,7 @@ class TestEditForm(unittest.TestCase):
         }
 
     def get_saved(self, expense_id):
-        return db.get_expense(expense_id, db_file=self.db_file)
+        return db.get_expense(self.user_id, expense_id, db_file=self.db_file)
 
     def test_form_is_filled_with_saved_expense(self):
         response = self.client.get(self.url)
@@ -48,6 +40,13 @@ class TestEditForm(unittest.TestCase):
     def test_missing_expense_shows_404(self):
         self.assertEqual(self.client.get("/edit/999").status_code, 404)
         self.assertEqual(self.client.post("/edit/999", data=self.new_form).status_code, 404)
+
+    def test_cannot_open_another_users_expense(self):
+        other_user = make_user(self, "ahmed")
+        theirs = db.add_expense(other_user, "2024-01-07", 5, "Food", db_file=self.db_file)
+        self.assertEqual(self.client.get(f"/edit/{theirs}").status_code, 404)
+        self.assertEqual(self.client.post(f"/edit/{theirs}", data=self.new_form).status_code, 404)
+        self.assertEqual(db.get_expense(other_user, theirs, db_file=self.db_file)["amount"], 5)
 
     def test_valid_changes_are_saved(self):
         response = self.client.post(self.url, data=self.new_form)
@@ -68,7 +67,7 @@ class TestEditForm(unittest.TestCase):
         before = self.get_saved(self.other_id)
         self.client.post(self.url, data=self.new_form)
         self.assertEqual(self.get_saved(self.other_id), before)
-        self.assertEqual(len(db.list_expenses(db_file=self.db_file)), 2)
+        self.assertEqual(len(db.list_expenses(self.user_id, db_file=self.db_file)), 2)
 
     def test_success_message_is_shown(self):
         response = self.client.post(self.url, data=self.new_form, follow_redirects=True)

@@ -1,0 +1,8 @@
+{# Include this in a form page to list its error messages: {% include "_errors.html" %} #}
+{% if errors %}
+<ul class="error">
+    {% for error in errors %}
+    <li>{{ error }}</li>
+    {% endfor %}
+</ul>
+{% endif %}

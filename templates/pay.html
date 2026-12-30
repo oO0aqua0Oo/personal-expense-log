@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Pay {{ person.full_name or person.username }}{% endblock %}
+{% block content %}
+<h1>Pay {{ person.full_name or person.username }}</h1>
+
+{% if not (person.bank_account or person.qr_filename) %}
+<p>{{ person.username }} hasn't added any payment details yet.</p>
+{% else %}
+<table class="details-table">
+    {% if person.full_name %}<tr><th>Name</th><td>{{ person.full_name }}</td></tr>{% endif %}
+    {% if person.bank_name %}<tr><th>Bank</th><td>{{ person.bank_name }}</td></tr>{% endif %}
+    {% if person.bank_account %}<tr><th>Account number</th><td>{{ person.bank_account }}</td></tr>{% endif %}
+</table>
+{% if person.qr_filename %}
+<img src="{{ url_for('static', filename='uploads/qr/' ~ person.qr_filename) }}" alt="Payment QR code" class="qr-image">
+{% endif %}
+{% endif %}
+
+{% if person.id == g.user.id %}
+<p><a href="{{ url_for('profile') }}">Edit your details</a></p>
+{% endif %}
+{% endblock %}
