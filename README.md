@@ -6,7 +6,7 @@ MMU Mini IT Project – a web app, run locally, that lets students record expens
 
 | Member | Owns | Files |
 |---|---|---|
-| Aqil Lutfi | Database, add/edit forms, input validation | `db.py`, `validation.py`, `templates/expense_form.html` |
+| Aqil Lutfi | Database, add/edit forms, input validation, user accounts and profile | `db.py`, `validation.py`, `auth.py`, `templates/expense_form.html`, account and profile templates |
 | Ahmed Mohamed Elhebir | Expense list, filters, delete with confirmation | `templates/expense_list.html`, list/delete routes in `app.py` |
 | Mohammed Mansour | Summary calculations, HTML/CSS bar chart | `summary.py`, `templates/summary.html` |
 
@@ -24,6 +24,19 @@ python app.py
 
 Then open http://127.0.0.1:5000 in your browser.
 
+## User accounts
+
+| Page | What it does |
+|---|---|
+| `/register` | Create an account: username, password, security question |
+| `/login`, Sign out | Log in / out (sign out is a POST button in the navigation bar) |
+| `/forgot-password` | Username → answer security question → set a new password |
+| `/change-password` | Change password while logged in |
+| `/profile` | Name, student ID, phone, email, bank details, payment QR picture |
+| `/pay/<username>` | "Pay me back" page for splitting bills (logged-in users only) |
+
+Uploaded QR pictures are saved in `static/uploads/qr/` (not uploaded to GitHub).
+
 ## How to run the tests
 
 ```
@@ -32,8 +45,12 @@ python -m unittest discover tests
 
 ## Agreed rules (do not change without telling the group)
 
-- Database: SQLite file `expenses.db`, table `expenses`
-- Columns: `id` (integer, auto), `date` (text, `YYYY-MM-DD`), `amount` (real, 2 decimal places), `category` (text), `note` (text, may be empty)
+- Database: SQLite file `expenses.db`, tables `users` and `expenses`
+- `expenses` columns: `id` (integer, auto), `user_id` (owner, from `users`), `date` (text, `YYYY-MM-DD`), `amount` (real, 2 decimal places), `category` (text), `note` (text, may be empty)
+- `users` columns: `id`, `username` (unique), `password_hash`, `security_question`, `security_answer_hash`, `full_name`, `student_id`, `phone`, `email`, `bank_name`, `bank_account`, `qr_filename`
+- **Each user only sees their own expenses.** Every expense function in `db.py` takes `user_id` first, e.g. `db.list_expenses(g.user["id"], category="Food")`
+- Pages that need a logged-in user use `@login_required` (from `auth.py`); inside them, `g.user` is the logged-in user
+- Passwords and security answers are only ever stored hashed (see `auth.py`)
 - Categories come only from `CATEGORIES` in `constants.py` – never type them out again elsewhere
 - Average daily spend = total ÷ number of calendar days in the period, counting both the start and end dates
 

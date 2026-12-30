@@ -51,3 +51,33 @@ main {
     border-radius: 4px;
     cursor: pointer;
 }
+
+.nav-right { margin-left: auto; display: flex; gap: 18px; align-items: center; }
+.inline-form { display: inline; margin: 0; }
+.link-button {
+    background: none; border: none; padding: 0;
+    color: #dce6f2; font: inherit; cursor: pointer;
+}
+.link-button:hover { color: #fff; text-decoration: underline; }
+
+.flash-error {
+    background: #fdecea;
+    color: #b00020;
+    padding: 10px 14px;
+    border-radius: 4px;
+}
+
+.expense-form small { color: #666; margin-top: -4px; }
+.expense-form h2 { font-size: 1.1em; margin: 12px 0 0; }
+
+.profile-columns { display: flex; gap: 48px; flex-wrap: wrap; align-items: flex-start; }
+.qr-box { max-width: 300px; }
+.qr-image { max-width: 240px; border: 1px solid #ccc; border-radius: 4px; display: block; margin: 8px 0; }
+.secondary-button {
+    padding: 6px 10px; font: inherit; cursor: pointer;
+    background: #fff; color: #b00020; border: 1px solid #b00020; border-radius: 4px;
+    margin-bottom: 12px;
+}
+
+.details-table th { text-align: left; padding: 6px 16px 6px 0; color: #555; }
+.details-table td { padding: 6px 0; }

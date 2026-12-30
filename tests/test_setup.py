@@ -12,7 +12,7 @@ class TestSetup(unittest.TestCase):
     def test_six_categories(self):
         self.assertEqual(len(CATEGORIES), 6)
 
-    def test_database_table_is_created(self):
+    def test_database_tables_are_created(self):
         with tempfile.TemporaryDirectory() as folder:
             db_file = os.path.join(folder, "test.db")
             db.init_db(db_file)
@@ -20,7 +20,9 @@ class TestSetup(unittest.TestCase):
                 tables = conn.execute(
                     "SELECT name FROM sqlite_master WHERE type='table'"
                 ).fetchall()
-            self.assertIn("expenses", [t["name"] for t in tables])
+            names = [t["name"] for t in tables]
+            self.assertIn("expenses", names)
+            self.assertIn("users", names)
 
 
 if __name__ == "__main__":

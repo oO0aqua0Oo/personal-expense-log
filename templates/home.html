@@ -1,5 +1,11 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>Personal Expense Log</h1>
-<p>The app is running. Pages will be added here as each member finishes their module.</p>
+{% if g.user %}
+<p>Hi {{ g.user.full_name or g.user.username }}! Record what you spend and see where your money goes.</p>
+<p><a href="{{ url_for('add_expense') }}">Add an expense</a> · <a href="{{ url_for('profile') }}">Your profile</a></p>
+{% else %}
+<p>Track your daily spending in RM by category. Your data stays on your own computer.</p>
+<p><a href="{{ url_for('login') }}">Log in</a> or <a href="{{ url_for('register') }}">create an account</a> to start.</p>
+{% endif %}
 {% endblock %}
