@@ -106,6 +106,10 @@ class TestUsers(DatabaseTestCase):
         self.assertEqual(user["password_hash"], "hash1")
         self.assertEqual(user["full_name"], "")
 
+    def test_add_user_saves_phone(self):
+        user_id = db.add_user("ali", "h", "Q?", "a", phone=" 0123456789 ", db_file=self.db_file)
+        self.assertEqual(db.get_user(user_id, db_file=self.db_file)["phone"], "0123456789")
+
     def test_username_must_be_unique_ignoring_case(self):
         self.assertIsNone(db.add_user("AQIL", "h", "Q?", "a", db_file=self.db_file))
 

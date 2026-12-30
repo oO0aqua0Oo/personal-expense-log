@@ -10,6 +10,10 @@
            minlength="3" maxlength="20" autocomplete="username">
     <small>3-20 characters: letters, numbers or _</small>
 
+    <label for="phone">Phone number</label>
+    <input type="tel" id="phone" name="phone" value="{{ form.phone }}" required placeholder="012-3456789">
+    <small>Used when sending split bills through WhatsApp</small>
+
     <label for="password">Password</label>
     <input type="password" id="password" name="password" required minlength="8" autocomplete="new-password">
     <small>At least 8 characters, with a letter and a number</small>

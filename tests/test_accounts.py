@@ -3,7 +3,7 @@ import unittest
 
 import auth
 import db
-from tests.helpers import ANSWER, PASSWORD, QUESTION, log_in, make_user, set_up_app
+from tests.helpers import ANSWER, PASSWORD, PHONE, QUESTION, log_in, make_user, set_up_app
 
 
 class TestRegister(unittest.TestCase):
@@ -11,6 +11,7 @@ class TestRegister(unittest.TestCase):
         self.client = set_up_app(self)
         self.form = {
             "username": "aqil",
+            "phone": PHONE,
             "password": PASSWORD,
             "confirm_password": PASSWORD,
             "security_question": QUESTION,
@@ -23,6 +24,18 @@ class TestRegister(unittest.TestCase):
         user = db.get_user_by_username("aqil", db_file=self.db_file)
         self.assertIsNotNone(user)
         self.assertEqual(self.client.get("/add").status_code, 200)  # logged in
+
+    def test_phone_is_saved(self):
+        self.client.post("/register", data=self.form)
+        self.assertEqual(db.get_user_by_username("aqil", db_file=self.db_file)["phone"], PHONE)
+
+    def test_phone_is_required(self):
+        for phone, message in [("", "Phone number is required."), ("12ab", "Phone number must be 9-15 digits")]:
+            with self.subTest(phone=phone):
+                self.form["phone"] = phone
+                response = self.client.post("/register", data=self.form)
+                self.assertIn(message, response.text)
+                self.assertIsNone(db.get_user_by_username("aqil", db_file=self.db_file))
 
     def test_password_is_not_stored_as_plain_text(self):
         self.client.post("/register", data=self.form)

@@ -16,8 +16,9 @@
     <label for="student_id">Student ID</label>
     <input type="text" id="student_id" name="student_id" value="{{ details.student_id }}" maxlength="15">
 
-    <label for="phone">Phone number</label>
-    <input type="tel" id="phone" name="phone" value="{{ details.phone }}" placeholder="012-3456789">
+    <label for="phone">Phone number (required)</label>
+    <input type="tel" id="phone" name="phone" value="{{ details.phone }}" placeholder="012-3456789" required>
+    <small>Used when sending split bills through WhatsApp</small>
 
     <label for="email">Email address</label>
     <input type="email" id="email" name="email" value="{{ details.email }}">
