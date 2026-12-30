@@ -29,6 +29,28 @@ class TestExpenses(DatabaseTestCase):
         self.assertEqual(expense["category"], "Food")
         self.assertEqual(expense["note"], "Nasi lemak")
 
+    def test_extra_columns_saved_and_created_at_filled(self):
+        new_id = db.add_expense(self.user, "2027-01-05", 30, "Other", "Phone bill", payment_method="Online banking",
+                                merchant=" Digi ", recurring="Monthly", db_file=self.db_file)
+        expense = db.get_expense(self.user, new_id, db_file=self.db_file)
+        self.assertEqual(expense["payment_method"], "Online banking")
+        self.assertEqual(expense["merchant"], "Digi")
+        self.assertEqual(expense["recurring"], "Monthly")
+        self.assertRegex(expense["created_at"], r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$")
+
+    def test_update_keeps_created_at(self):
+        new_id = db.add_expense(self.user, "2027-01-05", 30, "Other", db_file=self.db_file)
+        before = db.get_expense(self.user, new_id, db_file=self.db_file)["created_at"]
+        db.update_expense(self.user, new_id, "2027-01-06", 35, "Other", payment_method="Cash", db_file=self.db_file)
+        after = db.get_expense(self.user, new_id, db_file=self.db_file)
+        self.assertEqual(after["created_at"], before)
+        self.assertEqual(after["payment_method"], "Cash")
+
+    def test_defaults_when_not_given(self):
+        new_id = db.add_expense(self.user, "2027-01-05", 1, "Food", db_file=self.db_file)
+        expense = db.get_expense(self.user, new_id, db_file=self.db_file)
+        self.assertEqual((expense["payment_method"], expense["merchant"], expense["recurring"]), ("", "", "No"))
+
     def test_get_missing_expense_returns_none(self):
         self.assertIsNone(db.get_expense(self.user, 999, db_file=self.db_file))
 
@@ -135,7 +157,7 @@ class TestUsers(DatabaseTestCase):
 
 
 class TestOldDatabaseUpgrade(unittest.TestCase):
-    def test_user_id_column_added_to_old_expenses_table(self):
+    def test_new_columns_added_to_old_expenses_table(self):
         with tempfile.TemporaryDirectory() as folder:
             db_file = os.path.join(folder, "old.db")
             conn = sqlite3.connect(db_file)
@@ -145,7 +167,8 @@ class TestOldDatabaseUpgrade(unittest.TestCase):
             db.init_db(db_file)
             with db.open_db(db_file) as conn:
                 columns = [row["name"] for row in conn.execute("PRAGMA table_info(expenses)")]
-            self.assertIn("user_id", columns)
+            for name in ["user_id", "payment_method", "merchant", "recurring", "created_at"]:
+                self.assertIn(name, columns)
 
 
 if __name__ == "__main__":

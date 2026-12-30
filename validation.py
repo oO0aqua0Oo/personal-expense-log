@@ -10,8 +10,11 @@ from datetime import date, datetime
 from constants import (
     CATEGORIES,
     DATE_FORMAT,
+    INCOME_SOURCES,
+    PAYMENT_METHODS,
     QR_ALLOWED_EXTENSIONS,
     QR_MAX_BYTES,
+    RECURRING_OPTIONS,
     SECURITY_QUESTIONS,
 )
 
@@ -29,6 +32,38 @@ def validate_expense(date_text, amount_text, category):
         _check_category(category),
     ]
     return [error for error in checks if error]
+
+
+def validate_expense_details(payment_method, merchant, recurring):
+    """Check the extra expense fields: payment method (required), merchant (optional), recurring."""
+    errors = []
+    if not payment_method:
+        errors.append("Payment method is required.")
+    elif payment_method not in PAYMENT_METHODS:
+        errors.append("Payment method must be one of: " + ", ".join(PAYMENT_METHODS) + ".")
+    if len((merchant or "").strip()) > 60:
+        errors.append("Merchant must be 60 characters or fewer.")
+    if recurring not in RECURRING_OPTIONS:
+        errors.append("Recurring must be one of: " + ", ".join(RECURRING_OPTIONS) + ".")
+    return errors
+
+
+def validate_income(date_text, amount_text, source):
+    """Check the Add/Edit Income form (same date and amount rules as expenses)."""
+    checks = [
+        _check_date(date_text),
+        _check_amount(amount_text),
+        _check_source(source),
+    ]
+    return [error for error in checks if error]
+
+
+def _check_source(source):
+    if not source or not source.strip():
+        return "Source is required."
+    if source not in INCOME_SOURCES:
+        return "Source must be one of: " + ", ".join(INCOME_SOURCES) + "."
+    return None
 
 
 def _check_date(date_text):

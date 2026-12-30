@@ -2,8 +2,29 @@
 {% block content %}
 <h1>Personal Expense Log</h1>
 {% if g.user %}
-<p>Hi {{ g.user.full_name or g.user.username }}! Record what you spend and see where your money goes.</p>
-<p><a href="{{ url_for('add_expense') }}">Add an expense</a> · <a href="{{ url_for('profile') }}">Your profile</a></p>
+<p>Hi {{ g.user.full_name or g.user.username }}! Here's your money for {{ overview.month_name }}.</p>
+
+<div class="overview">
+    <div class="card"><span>Income</span><strong>RM {{ "%.2f"|format(overview.income) }}</strong></div>
+    <div class="card"><span>Expenses</span><strong>RM {{ "%.2f"|format(overview.expenses) }}</strong></div>
+    <div class="card {{ 'card-bad' if overview.overspent else 'card-good' }}">
+        <span>Balance</span><strong>RM {{ "%.2f"|format(overview.balance) }}</strong>
+    </div>
+    <div class="card"><span>Days left</span><strong>{{ overview.days_left }}</strong></div>
+</div>
+
+{% if overview.overspent %}
+<p class="flash-error">You've spent RM {{ "%.2f"|format(-overview.balance) }} more than your income this month.</p>
+{% elif overview.income == 0 %}
+<p class="message">Add your income (allowance, scholarship, part-time pay) to see how much you can spend each day.</p>
+{% else %}
+<p class="message">You can spend about <strong>RM {{ "%.2f"|format(overview.daily_allowance) }} a day</strong>
+   until {{ overview.last_day }}
+   {%- if overview.savings_rate is not none %} · You've kept {{ overview.savings_rate }}% of this month's income{% endif %}.</p>
+{% endif %}
+
+<p><a href="{{ url_for('add_expense') }}" class="button-link">+ Add expense</a>
+   <a href="{{ url_for('add_income') }}" class="button-link">+ Add income</a></p>
 {% else %}
 <p>Track your daily spending in RM by category. Your data stays on your own computer.</p>
 <p><a href="{{ url_for('login') }}">Log in</a> or <a href="{{ url_for('register') }}">create an account</a> to start.</p>

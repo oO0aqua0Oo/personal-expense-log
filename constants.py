@@ -2,6 +2,13 @@
 
 CATEGORIES = ["Food", "Transport", "Printing", "Books", "Entertainment", "Other"]
 
+# Extra expense details
+PAYMENT_METHODS = ["Cash", "Debit / Credit card", "E-wallet (TNG, GrabPay, etc.)", "Online banking", "Other"]
+RECURRING_OPTIONS = ["No", "Weekly", "Monthly"]
+
+# Where income comes from (for the Add Income form)
+INCOME_SOURCES = ["Allowance", "PTPTN / Scholarship", "Part-time job", "Family", "Other"]
+
 DATE_FORMAT = "%Y-%m-%d"  # dates are stored as text like 2027-01-31
 
 DATABASE_FILE = "expenses.db"

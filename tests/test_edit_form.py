@@ -23,6 +23,9 @@ class TestEditForm(unittest.TestCase):
             "amount": "8.90",
             "category": "Transport",
             "note": "Grab",
+            "payment_method": "Online banking",
+            "merchant": "Grab",
+            "recurring": "No",
         }
 
     def get_saved(self, expense_id):
@@ -52,16 +55,22 @@ class TestEditForm(unittest.TestCase):
         response = self.client.post(self.url, data=self.new_form)
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.location, "/")
+        saved = self.get_saved(self.expense_id)
+        created_at = saved.pop("created_at")
         self.assertEqual(
-            self.get_saved(self.expense_id),
+            saved,
             {
                 "id": self.expense_id,
                 "date": "2024-02-10",
                 "amount": 8.9,
                 "category": "Transport",
                 "note": "Grab",
+                "payment_method": "Online banking",
+                "merchant": "Grab",
+                "recurring": "No",
             },
         )
+        self.assertNotEqual(created_at, "")  # set when it was added, unchanged by editing
 
     def test_other_expenses_are_not_changed(self):
         before = self.get_saved(self.other_id)

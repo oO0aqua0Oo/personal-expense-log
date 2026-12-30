@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Delete income{% endblock %}
+{% block content %}
+<h1>Delete this income?</h1>
+<p>{{ income.date }} · {{ income.source }} · <strong>RM {{ "%.2f"|format(income.amount) }}</strong>
+   {% if income.note %}· {{ income.note }}{% endif %}</p>
+<form method="post" class="inline-form">
+    <button type="submit" class="danger-button">Yes, delete</button>
+</form>
+<a href="{{ url_for('income_list') }}">Cancel</a>
+{% endblock %}

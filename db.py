@@ -6,9 +6,11 @@ so the other modules never write SQL themselves.
 Tables:
   users     - one row per account (login details + profile)
   expenses  - one row per expense; user_id says which user it belongs to
+  income    - one row per income (allowance, salary...); also has user_id
 """
 import sqlite3
 from contextlib import contextmanager
+from datetime import datetime
 
 from constants import DATABASE_FILE
 
@@ -58,19 +60,43 @@ def init_db(db_file=DATABASE_FILE):
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS expenses (
+                id             INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id        INTEGER REFERENCES users(id),
+                date           TEXT NOT NULL,
+                amount         REAL NOT NULL,
+                category       TEXT NOT NULL,
+                note           TEXT DEFAULT '',
+                payment_method TEXT DEFAULT '',
+                merchant       TEXT DEFAULT '',
+                recurring      TEXT DEFAULT 'No',
+                created_at     TEXT DEFAULT ''
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS income (
                 id       INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id  INTEGER REFERENCES users(id),
+                user_id  INTEGER NOT NULL REFERENCES users(id),
                 date     TEXT NOT NULL,
                 amount   REAL NOT NULL,
-                category TEXT NOT NULL,
+                source   TEXT NOT NULL,
                 note     TEXT DEFAULT ''
             )
             """
         )
-        # An expenses.db made before login existed has no user_id column: add it.
+        # An expenses.db made with an older version of the app is missing newer columns: add them.
         columns = [row["name"] for row in conn.execute("PRAGMA table_info(expenses)")]
-        if "user_id" not in columns:
-            conn.execute("ALTER TABLE expenses ADD COLUMN user_id INTEGER REFERENCES users(id)")
+        new_columns = {
+            "user_id": "INTEGER REFERENCES users(id)",
+            "payment_method": "TEXT DEFAULT ''",
+            "merchant": "TEXT DEFAULT ''",
+            "recurring": "TEXT DEFAULT 'No'",
+            "created_at": "TEXT DEFAULT ''",
+        }
+        for name, definition in new_columns.items():
+            if name not in columns:
+                conn.execute(f"ALTER TABLE expenses ADD COLUMN {name} {definition}")
 
 
 # ---------------------------------------------------------------- users ----
@@ -139,12 +165,19 @@ def update_qr_filename(user_id, qr_filename, db_file=DATABASE_FILE):
 # Every expense function takes user_id, so a user can only ever see or change
 # their own expenses.
 
-def add_expense(user_id, date, amount, category, note="", db_file=DATABASE_FILE):
-    """Insert a new expense for this user and return its id."""
+EXPENSE_COLUMNS = "id, date, amount, category, note, payment_method, merchant, recurring, created_at"
+
+
+def add_expense(user_id, date, amount, category, note="", payment_method="", merchant="", recurring="No",
+                db_file=DATABASE_FILE):
+    """Insert a new expense for this user and return its id. created_at is filled in automatically."""
+    created_at = datetime.now().isoformat(sep=" ", timespec="seconds")  # e.g. 2026-12-30 10:42:05
     with open_db(db_file) as conn:
         cursor = conn.execute(
-            "INSERT INTO expenses (user_id, date, amount, category, note) VALUES (?, ?, ?, ?, ?)",
-            (user_id, date, round(float(amount), 2), category, note or ""),
+            "INSERT INTO expenses (user_id, date, amount, category, note, payment_method, merchant, recurring,"
+            " created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (user_id, date, round(float(amount), 2), category, note or "", payment_method or "",
+             (merchant or "").strip(), recurring or "No", created_at),
         )
         return cursor.lastrowid
 
@@ -153,19 +186,21 @@ def get_expense(user_id, expense_id, db_file=DATABASE_FILE):
     """Return one of this user's expenses as a dict, or None if not found."""
     with open_db(db_file) as conn:
         row = conn.execute(
-            "SELECT id, date, amount, category, note FROM expenses WHERE id = ? AND user_id = ?",
+            f"SELECT {EXPENSE_COLUMNS} FROM expenses WHERE id = ? AND user_id = ?",
             (expense_id, user_id),
         ).fetchone()
     return dict(row) if row else None
 
 
-def update_expense(user_id, expense_id, date, amount, category, note="", db_file=DATABASE_FILE):
-    """Update one of this user's expenses. Returns True if a record was changed."""
+def update_expense(user_id, expense_id, date, amount, category, note="", payment_method="", merchant="",
+                   recurring="No", db_file=DATABASE_FILE):
+    """Update one of this user's expenses (created_at stays the same). Returns True if a record was changed."""
     with open_db(db_file) as conn:
         cursor = conn.execute(
-            "UPDATE expenses SET date = ?, amount = ?, category = ?, note = ?"
-            " WHERE id = ? AND user_id = ?",
-            (date, round(float(amount), 2), category, note or "", expense_id, user_id),
+            "UPDATE expenses SET date = ?, amount = ?, category = ?, note = ?, payment_method = ?,"
+            " merchant = ?, recurring = ? WHERE id = ? AND user_id = ?",
+            (date, round(float(amount), 2), category, note or "", payment_method or "",
+             (merchant or "").strip(), recurring or "No", expense_id, user_id),
         )
         return cursor.rowcount == 1
 
@@ -177,7 +212,7 @@ def list_expenses(user_id, category=None, start_date=None, end_date=None, db_fil
     Used by Ahmed's list page and Mohammed's summary.
     A month filter is just a date range, e.g. "2027-01-01" to "2027-01-31".
     """
-    sql = "SELECT id, date, amount, category, note FROM expenses WHERE user_id = ?"
+    sql = f"SELECT {EXPENSE_COLUMNS} FROM expenses WHERE user_id = ?"
     params = [user_id]
 
     if category:
@@ -205,3 +240,81 @@ def delete_expense(user_id, expense_id, db_file=DATABASE_FILE):
     with open_db(db_file) as conn:
         cursor = conn.execute("DELETE FROM expenses WHERE id = ? AND user_id = ?", (expense_id, user_id))
         return cursor.rowcount == 1
+
+
+# --------------------------------------------------------------- income ----
+# Same idea as expenses: every function takes user_id first.
+
+def add_income(user_id, date, amount, source, note="", db_file=DATABASE_FILE):
+    """Insert a new income for this user and return its id."""
+    with open_db(db_file) as conn:
+        cursor = conn.execute(
+            "INSERT INTO income (user_id, date, amount, source, note) VALUES (?, ?, ?, ?, ?)",
+            (user_id, date, round(float(amount), 2), source, note or ""),
+        )
+        return cursor.lastrowid
+
+
+def get_income(user_id, income_id, db_file=DATABASE_FILE):
+    """Return one of this user's income records as a dict, or None if not found."""
+    with open_db(db_file) as conn:
+        row = conn.execute(
+            "SELECT id, date, amount, source, note FROM income WHERE id = ? AND user_id = ?",
+            (income_id, user_id),
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def update_income(user_id, income_id, date, amount, source, note="", db_file=DATABASE_FILE):
+    """Update one of this user's income records. Returns True if a record was changed."""
+    with open_db(db_file) as conn:
+        cursor = conn.execute(
+            "UPDATE income SET date = ?, amount = ?, source = ?, note = ? WHERE id = ? AND user_id = ?",
+            (date, round(float(amount), 2), source, note or "", income_id, user_id),
+        )
+        return cursor.rowcount == 1
+
+
+def list_income(user_id, start_date=None, end_date=None, db_file=DATABASE_FILE):
+    """Return this user's income as a list of dicts, newest first (optional date range, both ends included)."""
+    sql = "SELECT id, date, amount, source, note FROM income WHERE user_id = ?"
+    params = [user_id]
+    if start_date:
+        sql += " AND date >= ?"
+        params.append(start_date)
+    if end_date:
+        sql += " AND date <= ?"
+        params.append(end_date)
+    sql += " ORDER BY date DESC, id DESC"
+    with open_db(db_file) as conn:
+        rows = conn.execute(sql, params).fetchall()
+    return [dict(row) for row in rows]
+
+
+def delete_income(user_id, income_id, db_file=DATABASE_FILE):
+    """Delete one of this user's income records. Returns True if a record was deleted."""
+    with open_db(db_file) as conn:
+        cursor = conn.execute("DELETE FROM income WHERE id = ? AND user_id = ?", (income_id, user_id))
+        return cursor.rowcount == 1
+
+
+# --------------------------------------------------------------- totals ----
+
+def total_income(user_id, start_date, end_date, db_file=DATABASE_FILE):
+    """Sum of this user's income between two dates (both included)."""
+    with open_db(db_file) as conn:
+        row = conn.execute(
+            "SELECT COALESCE(SUM(amount), 0) AS total FROM income WHERE user_id = ? AND date BETWEEN ? AND ?",
+            (user_id, start_date, end_date),
+        ).fetchone()
+    return round(row["total"], 2)
+
+
+def total_expenses(user_id, start_date, end_date, db_file=DATABASE_FILE):
+    """Sum of this user's expenses between two dates (both included)."""
+    with open_db(db_file) as conn:
+        row = conn.execute(
+            "SELECT COALESCE(SUM(amount), 0) AS total FROM expenses WHERE user_id = ? AND date BETWEEN ? AND ?",
+            (user_id, start_date, end_date),
+        ).fetchone()
+    return round(row["total"], 2)

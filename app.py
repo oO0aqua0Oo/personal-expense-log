@@ -6,17 +6,23 @@ from datetime import date
 from flask import Flask, abort, flash, g, redirect, render_template, request, session, url_for
 
 import auth
+import balance
 import db
 from auth import login_required
 from constants import (
     CATEGORIES,
     DATABASE_FILE,
+    INCOME_SOURCES,
+    PAYMENT_METHODS,
     QR_MAX_BYTES,
     QR_UPLOAD_FOLDER,
+    RECURRING_OPTIONS,
     SECURITY_QUESTIONS,
 )
 from validation import (
     validate_expense,
+    validate_expense_details,
+    validate_income,
     validate_new_password,
     validate_profile,
     validate_qr_upload,
@@ -41,7 +47,10 @@ def load_logged_in_user():
 
 @app.route("/")
 def home():
-    return render_template("home.html")
+    overview = None
+    if g.user:
+        overview = balance.month_overview(g.user["id"], db_file=app.config["DATABASE"])
+    return render_template("home.html", overview=overview)
 
 
 # ------------------------------------------------------------ accounts ----
@@ -236,7 +245,35 @@ def read_expense_form():
         "amount": request.form.get("amount", ""),
         "category": request.form.get("category", ""),
         "note": request.form.get("note", "").strip(),
+        "payment_method": request.form.get("payment_method", ""),
+        "merchant": request.form.get("merchant", "").strip(),
+        "recurring": request.form.get("recurring", "No"),
     }
+
+
+def check_expense_form(expense):
+    """All the checks for the Add/Edit Expense form."""
+    return (validate_expense(expense["date"], expense["amount"], expense["category"])
+            + validate_expense_details(expense["payment_method"], expense["merchant"], expense["recurring"]))
+
+
+def save_fields(expense):
+    """The form values in the order db.add_expense / db.update_expense expect after the ids."""
+    return dict(date=expense["date"], amount=expense["amount"], category=expense["category"],
+                note=expense["note"], payment_method=expense["payment_method"],
+                merchant=expense["merchant"], recurring=expense["recurring"])
+
+
+def render_expense_form(page_title, expense, errors):
+    return render_template(
+        "expense_form.html",
+        page_title=page_title,
+        expense=expense,
+        categories=CATEGORIES,
+        payment_methods=PAYMENT_METHODS,
+        recurring_options=RECURRING_OPTIONS,
+        errors=errors,
+    )
 
 
 @app.route("/add", methods=["GET", "POST"])
@@ -244,30 +281,18 @@ def read_expense_form():
 def add_expense():
     """Show the empty form (GET), or check and save what the user typed (POST)."""
     errors = []
-    expense = {"date": date.today().isoformat(), "amount": "", "category": "", "note": ""}
+    expense = {"date": date.today().isoformat(), "amount": "", "category": "", "note": "",
+               "payment_method": "", "merchant": "", "recurring": "No"}
 
     if request.method == "POST":
         expense = read_expense_form()
-        errors = validate_expense(expense["date"], expense["amount"], expense["category"])
+        errors = check_expense_form(expense)
         if not errors:
-            db.add_expense(
-                g.user["id"],
-                expense["date"],
-                expense["amount"],
-                expense["category"],
-                expense["note"],
-                db_file=app.config["DATABASE"],
-            )
+            db.add_expense(g.user["id"], **save_fields(expense), db_file=app.config["DATABASE"])
             flash("Expense added.")
             return redirect(url_for("home"))  # TODO: go to Ahmed's list page when it exists
 
-    return render_template(
-        "expense_form.html",
-        page_title="Add Expense",
-        expense=expense,
-        categories=CATEGORIES,
-        errors=errors,
-    )
+    return render_expense_form("Add Expense", expense, errors)
 
 
 @app.route("/edit/<int:expense_id>", methods=["GET", "POST"])
@@ -285,27 +310,92 @@ def edit_expense(expense_id):
 
     if request.method == "POST":
         expense = read_expense_form()
-        errors = validate_expense(expense["date"], expense["amount"], expense["category"])
+        errors = check_expense_form(expense)
         if not errors:
-            db.update_expense(
-                g.user["id"],
-                expense_id,
-                expense["date"],
-                expense["amount"],
-                expense["category"],
-                expense["note"],
-                db_file=app.config["DATABASE"],
-            )
+            db.update_expense(g.user["id"], expense_id, **save_fields(expense), db_file=app.config["DATABASE"])
             flash("Expense updated.")
             return redirect(url_for("home"))  # TODO: go to Ahmed's list page when it exists
 
+    return render_expense_form("Edit Expense", expense, errors)
+
+
+# -------------------------------------------------------------- income ----
+
+def read_income_form():
+    """Return what the user typed in income_form.html as a dict."""
+    return {
+        "date": request.form.get("date", ""),
+        "amount": request.form.get("amount", ""),
+        "source": request.form.get("source", ""),
+        "note": request.form.get("note", "").strip(),
+    }
+
+
+def render_income_form(page_title, income, errors):
     return render_template(
-        "expense_form.html",
-        page_title="Edit Expense",
-        expense=expense,
-        categories=CATEGORIES,
-        errors=errors,
+        "income_form.html", page_title=page_title, income=income, sources=INCOME_SOURCES, errors=errors
     )
+
+
+@app.route("/income")
+@login_required
+def income_list():
+    """All of the user's income, newest first, with this month's total."""
+    first_day, last_day = balance.month_range(date.today())
+    records = db.list_income(g.user["id"], db_file=app.config["DATABASE"])
+    month_total = db.total_income(g.user["id"], first_day.isoformat(), last_day.isoformat(),
+                                  db_file=app.config["DATABASE"])
+    return render_template("income_list.html", records=records, month_total=month_total,
+                           month_name=date.today().strftime("%B %Y"))
+
+
+@app.route("/income/add", methods=["GET", "POST"])
+@login_required
+def add_income():
+    errors = []
+    income = {"date": date.today().isoformat(), "amount": "", "source": "", "note": ""}
+    if request.method == "POST":
+        income = read_income_form()
+        errors = validate_income(income["date"], income["amount"], income["source"])
+        if not errors:
+            db.add_income(g.user["id"], income["date"], income["amount"], income["source"], income["note"],
+                          db_file=app.config["DATABASE"])
+            flash("Income added.")
+            return redirect(url_for("income_list"))
+    return render_income_form("Add Income", income, errors)
+
+
+@app.route("/income/edit/<int:income_id>", methods=["GET", "POST"])
+@login_required
+def edit_income(income_id):
+    errors = []
+    income = db.get_income(g.user["id"], income_id, db_file=app.config["DATABASE"])
+    if income is None:
+        abort(404)
+    income["amount"] = f"{income['amount']:.2f}"
+    if request.method == "POST":
+        income = read_income_form()
+        errors = validate_income(income["date"], income["amount"], income["source"])
+        if not errors:
+            db.update_income(g.user["id"], income_id, income["date"], income["amount"], income["source"],
+                             income["note"], db_file=app.config["DATABASE"])
+            flash("Income updated.")
+            return redirect(url_for("income_list"))
+    return render_income_form("Edit Income", income, errors)
+
+
+@app.route("/income/delete/<int:income_id>", methods=["GET", "POST"])
+@login_required
+def delete_income(income_id):
+    """GET shows 'Are you sure?'; POST deletes."""
+    income = db.get_income(g.user["id"], income_id, db_file=app.config["DATABASE"])
+    if income is None:
+        abort(404)
+    if request.method == "POST":
+        db.delete_income(g.user["id"], income_id, db_file=app.config["DATABASE"])
+        flash("Income deleted.")
+        return redirect(url_for("income_list"))
+    return render_template("income_delete.html", income=income)
 
 
 # TODO (Ahmed):  /expenses             list page with filters      (use @login_required and g.user["id"])

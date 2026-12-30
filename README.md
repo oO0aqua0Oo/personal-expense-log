@@ -34,6 +34,8 @@ Then open http://127.0.0.1:5000 in your browser.
 | `/change-password` | Change password while logged in |
 | `/profile` | Name, student ID, phone, email, bank details, payment QR picture |
 | `/pay/<username>` | "Pay me back" page for splitting bills (logged-in users only) |
+| `/income` | List, add, edit and delete income (allowance, scholarship, part-time pay...) |
+| `/` (Home) | This month's income, expenses, balance, days left and daily allowance |
 
 Uploaded QR pictures are saved in `static/uploads/qr/` (not uploaded to GitHub).
 
@@ -45,8 +47,10 @@ python -m unittest discover tests
 
 ## Agreed rules (do not change without telling the group)
 
-- Database: SQLite file `expenses.db`, tables `users` and `expenses`
-- `expenses` columns: `id` (integer, auto), `user_id` (owner, from `users`), `date` (text, `YYYY-MM-DD`), `amount` (real, 2 decimal places), `category` (text), `note` (text, may be empty)
+- Database: SQLite file `expenses.db`, tables `users`, `expenses` and `income`
+- `expenses` columns: `id` (integer, auto), `user_id` (owner, from `users`), `date` (text, `YYYY-MM-DD`), `amount` (real, 2 decimal places), `category` (text), `note` (text, may be empty), `payment_method` (one of `PAYMENT_METHODS`), `merchant` (optional), `recurring` (`No` / `Weekly` / `Monthly`), `created_at` (filled in automatically)
+- `income` columns: `id`, `user_id`, `date`, `amount`, `source` (one of `INCOME_SOURCES`), `note`
+- Monthly balance and daily allowance are worked out in `balance.py` (shown on the Home page)
 - `users` columns: `id`, `username` (unique), `password_hash`, `security_question`, `security_answer_hash`, `full_name`, `student_id`, `phone`, `email`, `bank_name`, `bank_account`, `qr_filename`
 - **Each user only sees their own expenses.** Every expense function in `db.py` takes `user_id` first, e.g. `db.list_expenses(g.user["id"], category="Food")`
 - Pages that need a logged-in user use `@login_required` (from `auth.py`); inside them, `g.user` is the logged-in user

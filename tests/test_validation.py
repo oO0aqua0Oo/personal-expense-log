@@ -3,7 +3,7 @@ import unittest
 from datetime import date, timedelta
 
 from constants import CATEGORIES
-from validation import validate_expense
+from validation import validate_expense, validate_expense_details
 
 VALID_DATE = "2024-02-29"  # a real leap day, safely in the past
 
@@ -93,6 +93,21 @@ class TestDate(unittest.TestCase):
         for text in ["2024-02-30", "2023-02-29", "2024-13-01"]:
             with self.subTest(date=text):
                 self.assertEqual(validate_expense(text, "10", "Food"), [DATE_INVALID])
+
+
+class TestExpenseDetails(unittest.TestCase):
+    def test_valid(self):
+        self.assertEqual(validate_expense_details("Cash", "", "No"), [])
+        self.assertEqual(validate_expense_details("Online banking", "Digi", "Monthly"), [])
+
+    def test_invalid(self):
+        errors = validate_expense_details("Bitcoin", "x" * 61, "Daily")
+        self.assertEqual(len(errors), 3)
+        self.assertIn("Payment method must be one of", errors[0])
+        self.assertIn("Merchant must be 60 characters or fewer.", errors)
+
+    def test_payment_method_required(self):
+        self.assertIn("Payment method is required.", validate_expense_details("", "", "No"))
 
 
 if __name__ == "__main__":
