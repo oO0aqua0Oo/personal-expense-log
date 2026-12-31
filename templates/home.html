@@ -10,7 +10,6 @@
     <div class="card {{ 'card-bad' if overview.overspent else 'card-good' }}">
         <span>Balance</span><strong>RM {{ "%.2f"|format(overview.balance) }}</strong>
     </div>
-    <div class="card"><span>Days left</span><strong>{{ overview.days_left }}</strong></div>
 </div>
 
 {% if overview.overspent %}
