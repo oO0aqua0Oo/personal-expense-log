@@ -18,11 +18,13 @@ def set_up_app(test):
     test.addCleanup(folder.cleanup)
     test.db_file = os.path.join(folder.name, "test.db")
     test.qr_folder = os.path.join(folder.name, "qr")
+    test.receipt_folder = os.path.join(folder.name, "receipts")
     db.init_db(test.db_file)
 
-    old_settings = {key: app.config[key] for key in ("DATABASE", "QR_FOLDER")}
+    old_settings = {key: app.config[key] for key in ("DATABASE", "QR_FOLDER", "RECEIPT_FOLDER")}
     test.addCleanup(app.config.update, old_settings)
-    app.config.update(TESTING=True, DATABASE=test.db_file, QR_FOLDER=test.qr_folder)
+    app.config.update(TESTING=True, DATABASE=test.db_file, QR_FOLDER=test.qr_folder,
+                      RECEIPT_FOLDER=test.receipt_folder)
     return app.test_client()
 
 

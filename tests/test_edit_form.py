@@ -68,6 +68,7 @@ class TestEditForm(unittest.TestCase):
                 "payment_method": "Online banking",
                 "merchant": "Grab",
                 "recurring": "No",
+                "receipt_filename": "",
             },
         )
         self.assertNotEqual(created_at, "")  # set when it was added, unchanged by editing

@@ -133,6 +133,11 @@ class TestBillPages(unittest.TestCase):
         self.assertEqual(expenses[0]["amount"], 16.68)
         self.assertEqual(expenses[0]["note"], "Split bill: Dinner at Mamak")
 
+    def test_new_bill_with_merchant(self):
+        self.create(merchant="Restoran Pelita")
+        self.assertEqual(db.list_bills(self.user, db_file=self.db_file)[0]["merchant"], "Restoran Pelita")
+        self.assertEqual(db.list_expenses(self.user, db_file=self.db_file)[0]["merchant"], "Restoran Pelita")
+
     def test_not_included_means_no_expense(self):
         self.create(include_me="", category="", payment_method="")
         self.assertEqual(db.list_expenses(self.user, db_file=self.db_file), [])
@@ -223,6 +228,18 @@ class TestEditBill(unittest.TestCase):
         self.edit()  # include me again: a new expense is made
         self.assertEqual(len(db.list_expenses(self.user, db_file=self.db_file)), 1)
 
+    def test_merchant_saved_on_bill_and_my_expense(self):
+        self.edit(merchant="Mamak Bistro")
+        bill = db.get_bill(self.user, self.bill["id"], db_file=self.db_file)
+        self.assertEqual(bill["merchant"], "Mamak Bistro")
+        self.assertEqual(db.list_expenses(self.user, db_file=self.db_file)[0]["merchant"], "Mamak Bistro")
+        self.assertIn("Mamak Bistro", self.client.get(f"/bills/{self.bill['id']}").text)
+        self.assertIn('value="Mamak Bistro"', self.client.get(f"/bills/{self.bill['id']}/edit").text)
+
+    def test_merchant_too_long(self):
+        response = self.edit(merchant="x" * 61)
+        self.assertIn("Merchant must be 60 characters or fewer.", response.text)
+
     def test_cannot_add_myself(self):
         response = self.edit(name_2="Me", phone_2="0123456789")
         self.assertIn("that&#39;s your own phone number", response.text)
@@ -238,6 +255,55 @@ class TestEditBill(unittest.TestCase):
         self.client.post("/logout")
         log_in(self.client, "ahmed")
         self.assertEqual(self.client.get(f"/bills/{self.bill['id']}/edit").status_code, 404)
+
+
+class TestSharedBill(unittest.TestCase):
+    """The page a person sees when they click a bill under 'You owe'."""
+
+    def setUp(self):
+        self.client = set_up_app(self)
+        self.me = make_user(self)  # phone 012-3456789
+        self.friend = make_user(self, "ahmed")
+        db.update_profile(self.friend, {"full_name": "Ahmed", "phone": "0199999999"}, db_file=self.db_file)
+        self.bill_id = db.add_bill(
+            self.friend, "Family dinner", "2026-12-29", 60, "equal", 20,
+            [{"name": "Aqil", "phone": "+60123456789", "phone_key": "60123456789", "amount": 20},
+             {"name": "Ali", "phone": "0111111111", "phone_key": "60111111111", "amount": 20}],
+            db_file=self.db_file)
+        log_in(self.client)
+
+    def test_owing_page_links_to_shared_bill(self):
+        self.assertIn(f'href="/shared/{self.bill_id}"', self.client.get("/owing").text)
+
+    def test_shared_bill_shows_everyone_but_not_their_phones(self):
+        page = self.client.get(f"/shared/{self.bill_id}").text
+        self.assertIn("Family dinner", page)
+        self.assertIn("paid by <strong>Ahmed</strong>", page)
+        self.assertIn("Aqil (you)", page)
+        self.assertIn("Ali", page)
+        self.assertNotIn("0111111111", page)  # other people's phone numbers stay private
+        self.assertIn("/pay/ahmed", page)
+
+    def test_paid_share_shows_paid(self):
+        share = db.get_bill(self.friend, self.bill_id, db_file=self.db_file)["shares"][0]
+        db.set_share_paid(self.friend, share["id"], True, "2026-12-30", db_file=self.db_file)
+        page = self.client.get(f"/shared/{self.bill_id}").text
+        self.assertIn("paid 2026-12-30", page)
+        self.assertNotIn("/pay/ahmed", page)
+
+    def test_not_in_bill_is_404(self):
+        make_user(self, "mohammed")
+        db.update_profile(db.get_user_by_username("mohammed", db_file=self.db_file)["id"],
+                          {"phone": "0177777777"}, db_file=self.db_file)
+        self.client.post("/logout")
+        log_in(self.client, "mohammed")
+        self.assertEqual(self.client.get(f"/shared/{self.bill_id}").status_code, 404)
+
+    def test_owner_uses_normal_bill_page(self):
+        self.client.post("/logout")
+        log_in(self.client, "ahmed")
+        self.assertEqual(self.client.get(f"/shared/{self.bill_id}").status_code, 404)
+        self.assertEqual(self.client.get(f"/bills/{self.bill_id}").status_code, 200)
 
 
 class TestOwing(unittest.TestCase):

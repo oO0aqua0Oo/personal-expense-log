@@ -14,7 +14,7 @@
 {% endif %}
 
 {# No action attribute, so the form is sent back to the page it is on #}
-<form method="post" class="expense-form">
+<form method="post" class="expense-form" enctype="multipart/form-data">
     <label for="date">Date</label>
     <input type="date" id="date" name="date" value="{{ expense.date }}" required>
 
@@ -51,6 +51,14 @@
 
     <label for="note">Note (optional)</label>
     <input type="text" id="note" name="note" value="{{ expense.note }}">
+
+    <label for="receipt">Receipt (optional)</label>
+    {% if expense_id and expense.receipt_filename %}
+    <small><a href="{{ url_for('expense_receipt', expense_id=expense_id) }}" target="_blank">View current receipt</a> ·
+        <label class="radio"><input type="checkbox" name="remove_receipt" value="yes"> Remove it</label></small>
+    {% endif %}
+    <input type="file" id="receipt" name="receipt" accept=".png,.jpg,.jpeg,.pdf">
+    <small>Photo or PDF of the receipt, up to 5 MB{% if expense_id and expense.receipt_filename %}. Choosing a new file replaces the current one{% endif %}.</small>
 
     <button type="submit">Save</button>
 </form>

@@ -5,11 +5,15 @@
 <p>You paid the whole bill; the app works out everyone's share and helps you ask them through WhatsApp.</p>
 {% include "_errors.html" %}
 
-<form method="post" class="bill-form">
+<form method="post" class="bill-form" enctype="multipart/form-data">
     <div class="expense-form">
         <label for="title">What was it for?</label>
         <input type="text" id="title" name="title" value="{{ form.title }}" maxlength="60" required
                placeholder="e.g. Dinner at Mamak">
+
+        <label for="merchant">Merchant / shop (optional)</label>
+        <input type="text" id="merchant" name="merchant" value="{{ form.merchant }}" maxlength="60"
+               placeholder="e.g. Mamak Bistro, MMU Cyber Print">
 
         <label for="date">Date</label>
         <input type="date" id="date" name="date" value="{{ form.date }}" required>
@@ -48,6 +52,14 @@
 
         <label for="note">Note (optional)</label>
         <input type="text" id="note" name="note" value="{{ form.note }}">
+
+        <label for="receipt">Receipt (optional)</label>
+        {% if receipt %}
+        <small><a href="{{ url_for('bill_receipt', bill_id=bill_id) }}" target="_blank">View current receipt</a> ·
+            <label class="radio"><input type="checkbox" name="remove_receipt" value="yes"> Remove it</label></small>
+        {% endif %}
+        <input type="file" id="receipt" name="receipt" accept=".png,.jpg,.jpeg,.pdf">
+        <small>Photo or PDF, up to 5 MB. People in the bill can view it too.</small>
     </div>
 
     <h2>Who shared it with you?</h2>

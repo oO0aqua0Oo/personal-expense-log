@@ -44,7 +44,7 @@
         {% for share in owing.i_owe %}
         <tr>
             <td>{{ share.owner_name or share.owner_username }}</td>
-            <td>{{ share.title }}</td>
+            <td><a href="{{ url_for('shared_bill', bill_id=share.bill_id) }}">{{ share.title }}</a></td>
             <td>{{ share.date }}</td>
             <td class="number">{{ "%.2f"|format(share.amount) }}</td>
             <td><a href="{{ url_for('pay', username=share.owner_username) }}">How to pay</a></td>

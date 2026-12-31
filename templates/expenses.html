@@ -20,6 +20,11 @@
             <td>
                 {{ expense.note }}
                 {% if expense.recurring and expense.recurring != 'No' %}<span class="tag">{{ expense.recurring }}</span>{% endif %}
+                {% if expense.receipt_filename %}
+                <a href="{{ url_for('expense_receipt', expense_id=expense.id) }}" target="_blank" class="tag">Receipt</a>
+                {% elif expense.bill and expense.bill.receipt_filename %}
+                <a href="{{ url_for('bill_receipt', bill_id=expense.bill.id) }}" target="_blank" class="tag">Receipt</a>
+                {% endif %}
                 {% if expense.bill %}
                 <br><a href="{{ url_for('bill_detail', bill_id=expense.bill.id) }}" class="tag">Split bill</a>
                 {% if expense.bill.outstanding > 0 %}

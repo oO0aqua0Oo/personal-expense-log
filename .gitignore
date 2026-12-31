@@ -10,3 +10,4 @@ expenses.db
 
 # Uploaded QR pictures (each person has their own)
 static/uploads/
+uploads/

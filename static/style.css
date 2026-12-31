@@ -132,3 +132,5 @@ a.card-link:hover { border-color: #1565c0; }
        background: #e3f2fd; color: #0d47a1; text-decoration: none; }
 tfoot th { text-align: left; border-top: 2px solid #ccc; }
 tfoot th.number { text-align: right; }
+tr.highlight td { background: #fff8e1; }
+input[type=file] { padding: 4px 0; }

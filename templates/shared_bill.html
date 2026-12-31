@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}{{ bill.title }}{% endblock %}
+{% block content %}
+{% set owner = bill.owner_name or bill.owner_username %}
+<h1>{{ bill.title }}</h1>
+<p>{{ bill.date }}{% if bill.merchant %} · at <strong>{{ bill.merchant }}</strong>{% endif %} · Total <strong>RM {{ "%.2f"|format(bill.total_amount) }}</strong> ·
+   split {{ "equally" if bill.split_method == "equal" else "by custom amounts" }} ·
+   paid by <strong>{{ owner }}</strong>
+   {% if bill.note %}<br>{{ bill.note }}{% endif %}
+   {% if bill.receipt_filename %}<br><a href="{{ url_for('bill_receipt', bill_id=bill.id) }}" target="_blank">View receipt</a>{% endif %}</p>
+
+<div class="overview">
+    {% if bill.my_share.status == "Paid" %}
+    <div class="card card-good"><span>Your share (paid {{ bill.my_share.paid_date }})</span>
+        <strong>RM {{ "%.2f"|format(bill.my_share.amount) }}</strong></div>
+    {% else %}
+    <div class="card card-bad"><span>Your share, pay to {{ owner }}</span>
+        <strong>RM {{ "%.2f"|format(bill.my_share.amount) }}</strong></div>
+    {% endif %}
+</div>
+{% if bill.my_share.status != "Paid" %}
+<p><a href="{{ url_for('pay', username=bill.owner_username) }}" class="button-link">How to pay {{ owner }}</a></p>
+{% endif %}
+
+<h2>Everyone's share</h2>
+<table class="data-table">
+    <thead><tr><th>Name</th><th class="number">Share (RM)</th><th>Status</th></tr></thead>
+    <tbody>
+        {% if bill.owner_share %}
+        <tr><td>{{ owner }} (paid the bill)</td><td class="number">{{ "%.2f"|format(bill.owner_share) }}</td><td></td></tr>
+        {% endif %}
+        {% for share in bill.shares %}
+        <tr{% if share.is_me %} class="highlight"{% endif %}>
+            <td>{{ share.name }}{% if share.is_me %} (you){% endif %}</td>
+            <td class="number">{{ "%.2f"|format(share.amount) }}</td>
+            <td>{% if share.status == "Paid" %}<span class="paid">Paid</span>{% else %}<span class="unpaid">Unpaid</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+<p><small>Only {{ owner }} can change this bill or mark shares as paid.</small></p>
+<p><a href="{{ url_for('owing') }}">Back to Owing</a></p>
+{% endblock %}

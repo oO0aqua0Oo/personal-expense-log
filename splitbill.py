@@ -74,12 +74,15 @@ def build_bill(form, owner_phone=""):
     include_me = form.get("include_me") == "yes"
     category = form.get("category") or ""
     payment_method = form.get("payment_method") or ""
+    merchant = (form.get("merchant") or "").strip()
     people = read_people(form)
 
     if not title:
         errors.append("Bill title is required.")
     elif len(title) > 60:
         errors.append("Bill title must be 60 characters or fewer.")
+    if len(merchant) > 60:
+        errors.append("Merchant must be 60 characters or fewer.")
     for error in (_check_date(date_text), _check_amount(total_text)):
         if error:
             errors.append(error.replace("Amount", "Total"))
@@ -112,7 +115,7 @@ def build_bill(form, owner_phone=""):
             person["phone_key"] = key
 
     bill = {"title": title, "date": date_text, "total": total_text, "split_method": split_method,
-            "include_me": include_me, "category": category, "payment_method": payment_method,
+            "include_me": include_me, "category": category, "payment_method": payment_method, "merchant": merchant,
             "note": (form.get("note") or "").strip(), "people": people, "my_share": 0.0}
     if errors:
         return errors, bill
