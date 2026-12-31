@@ -48,7 +48,7 @@ class TestAddForm(unittest.TestCase):
     def test_valid_expense_is_saved(self):
         response = self.client.post("/add", data=self.valid_form)
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(response.location, "/")
+        self.assertEqual(response.location, "/expenses")
 
         expenses = self.saved_expenses()
         self.assertEqual(len(expenses), 1)

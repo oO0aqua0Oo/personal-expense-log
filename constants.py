@@ -26,3 +26,8 @@ SECURITY_QUESTIONS = [
 QR_UPLOAD_FOLDER = "static/uploads/qr"  # relative to the project folder
 QR_ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg"}
 QR_MAX_BYTES = 2 * 1024 * 1024  # 2 MB
+
+# Uploaded receipts (kept outside static/ so only allowed users can open them)
+RECEIPT_UPLOAD_FOLDER = "uploads/receipts"  # relative to the project folder
+RECEIPT_ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg", "pdf"}
+RECEIPT_MAX_BYTES = 5 * 1024 * 1024  # 5 MB

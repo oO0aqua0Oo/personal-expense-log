@@ -14,6 +14,8 @@ from constants import (
     PAYMENT_METHODS,
     QR_ALLOWED_EXTENSIONS,
     QR_MAX_BYTES,
+    RECEIPT_ALLOWED_EXTENSIONS,
+    RECEIPT_MAX_BYTES,
     RECURRING_OPTIONS,
     SECURITY_QUESTIONS,
 )
@@ -208,4 +210,21 @@ def validate_qr_upload(filename, file_bytes):
     is_jpg = file_bytes.startswith(b"\xff\xd8\xff")
     if not (is_png or is_jpg):
         return ["The file is not a valid PNG or JPG picture."]
+    return []
+
+
+def validate_receipt_upload(filename, file_bytes):
+    """Check an optional receipt: PNG, JPG or PDF, at most 5 MB. No file chosen is fine."""
+    if not filename:
+        return []
+    extension = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+    if extension not in RECEIPT_ALLOWED_EXTENSIONS:
+        return ["Receipt must be a PNG, JPG or PDF file."]
+    if len(file_bytes) > RECEIPT_MAX_BYTES:
+        return ["Receipt must be 5 MB or smaller."]
+    is_png = file_bytes.startswith(b"\x89PNG\r\n\x1a\n")
+    is_jpg = file_bytes.startswith(b"\xff\xd8\xff")
+    is_pdf = file_bytes.startswith(b"%PDF")
+    if not (is_png or is_jpg or is_pdf):
+        return ["The receipt is not a valid PNG, JPG or PDF file."]
     return []

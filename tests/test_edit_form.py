@@ -54,7 +54,7 @@ class TestEditForm(unittest.TestCase):
     def test_valid_changes_are_saved(self):
         response = self.client.post(self.url, data=self.new_form)
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(response.location, "/")
+        self.assertEqual(response.location, "/expenses")
         saved = self.get_saved(self.expense_id)
         created_at = saved.pop("created_at")
         self.assertEqual(
@@ -68,6 +68,7 @@ class TestEditForm(unittest.TestCase):
                 "payment_method": "Online banking",
                 "merchant": "Grab",
                 "recurring": "No",
+                "receipt_filename": "",
             },
         )
         self.assertNotEqual(created_at, "")  # set when it was added, unchanged by editing

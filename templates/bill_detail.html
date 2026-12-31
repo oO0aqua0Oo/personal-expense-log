@@ -2,10 +2,11 @@
 {% block title %}{{ bill.title }}{% endblock %}
 {% block content %}
 <h1>{{ bill.title }}</h1>
-<p>{{ bill.date }} · Total <strong>RM {{ "%.2f"|format(bill.total_amount) }}</strong> ·
+<p>{{ bill.date }}{% if bill.merchant %} · at <strong>{{ bill.merchant }}</strong>{% endif %} · Total <strong>RM {{ "%.2f"|format(bill.total_amount) }}</strong> ·
    split {{ "equally" if bill.split_method == "equal" else "by custom amounts" }}
    {% if bill.owner_share %}· your share RM {{ "%.2f"|format(bill.owner_share) }} (added to your expenses){% endif %}
-   {% if bill.note %}<br>{{ bill.note }}{% endif %}</p>
+   {% if bill.note %}<br>{{ bill.note }}{% endif %}
+   {% if bill.receipt_filename %}<br><a href="{{ url_for('bill_receipt', bill_id=bill.id) }}" target="_blank">View receipt</a>{% endif %}</p>
 
 {% if not g.user.bank_account and not g.user.qr_filename %}
 <p class="flash-error">Tip: add your bank details or payment QR on your <a href="{{ url_for('profile') }}">profile</a>
@@ -60,6 +61,7 @@
 {% endif %}
 
 <p><a href="{{ url_for('bills') }}">Back to bills</a> ·
+   <a href="{{ url_for('edit_bill', bill_id=bill.id) }}">Edit bill</a> ·
    <a href="{{ url_for('delete_bill', bill_id=bill.id) }}" class="danger-link">Delete bill</a></p>
 
 <script>

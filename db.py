@@ -71,7 +71,8 @@ def init_db(db_file=DATABASE_FILE):
                 payment_method TEXT DEFAULT '',
                 merchant       TEXT DEFAULT '',
                 recurring      TEXT DEFAULT 'No',
-                created_at     TEXT DEFAULT ''
+                created_at     TEXT DEFAULT '',
+                receipt_filename TEXT DEFAULT ''
             )
             """
         )
@@ -99,7 +100,9 @@ def init_db(db_file=DATABASE_FILE):
                 owner_share  REAL NOT NULL DEFAULT 0,
                 expense_id   INTEGER,
                 note         TEXT DEFAULT '',
-                created_at   TEXT DEFAULT ''
+                created_at   TEXT DEFAULT '',
+                receipt_filename TEXT DEFAULT '',
+                merchant     TEXT DEFAULT ''
             )
             """
         )
@@ -125,10 +128,16 @@ def init_db(db_file=DATABASE_FILE):
             "merchant": "TEXT DEFAULT ''",
             "recurring": "TEXT DEFAULT 'No'",
             "created_at": "TEXT DEFAULT ''",
+            "receipt_filename": "TEXT DEFAULT ''",
         }
         for name, definition in new_columns.items():
             if name not in columns:
                 conn.execute(f"ALTER TABLE expenses ADD COLUMN {name} {definition}")
+        bill_columns = [row["name"] for row in conn.execute("PRAGMA table_info(bills)")]
+        if "receipt_filename" not in bill_columns:
+            conn.execute("ALTER TABLE bills ADD COLUMN receipt_filename TEXT DEFAULT ''")
+        if "merchant" not in bill_columns:
+            conn.execute("ALTER TABLE bills ADD COLUMN merchant TEXT DEFAULT ''")
 
 
 # ---------------------------------------------------------------- users ----
@@ -197,7 +206,7 @@ def update_qr_filename(user_id, qr_filename, db_file=DATABASE_FILE):
 # Every expense function takes user_id, so a user can only ever see or change
 # their own expenses.
 
-EXPENSE_COLUMNS = "id, date, amount, category, note, payment_method, merchant, recurring, created_at"
+EXPENSE_COLUMNS = "id, date, amount, category, note, payment_method, merchant, recurring, created_at, receipt_filename"
 
 
 def add_expense(user_id, date, amount, category, note="", payment_method="", merchant="", recurring="No",
@@ -355,7 +364,7 @@ def total_expenses(user_id, start_date, end_date, db_file=DATABASE_FILE):
 # ---------------------------------------------------------------- bills ----
 
 def add_bill(owner_id, title, date, total_amount, split_method, owner_share, shares, note="", expense_id=None,
-             db_file=DATABASE_FILE):
+             merchant="", db_file=DATABASE_FILE):
     """Save a bill and everyone's share in one go, and return the bill's id.
 
     shares: list of dicts with name, phone, phone_key and amount.
@@ -364,9 +373,9 @@ def add_bill(owner_id, title, date, total_amount, split_method, owner_share, sha
     with open_db(db_file) as conn:
         cursor = conn.execute(
             "INSERT INTO bills (owner_id, title, date, total_amount, split_method, owner_share, expense_id, note,"
-            " created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " created_at, merchant) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (owner_id, title, date, round(float(total_amount), 2), split_method, round(float(owner_share), 2),
-             expense_id, note or "", created_at),
+             expense_id, note or "", created_at, (merchant or "").strip()),
         )
         bill_id = cursor.lastrowid
         conn.executemany(
@@ -374,6 +383,38 @@ def add_bill(owner_id, title, date, total_amount, split_method, owner_share, sha
             [(bill_id, s["name"], s["phone"], s["phone_key"], round(float(s["amount"]), 2)) for s in shares],
         )
         return bill_id
+
+
+def update_bill(owner_id, bill_id, title, date, total_amount, split_method, owner_share, shares, note="",
+                expense_id=None, merchant="", db_file=DATABASE_FILE):
+    """Change a bill and replace its shares. Returns True if the bill was found.
+
+    A person who was already in the bill (same phone) keeps their Paid status if
+    their amount did not change; anyone new, or whose amount changed, is Unpaid.
+    """
+    with open_db(db_file) as conn:
+        cursor = conn.execute(
+            "UPDATE bills SET title = ?, date = ?, total_amount = ?, split_method = ?, owner_share = ?,"
+            " expense_id = ?, note = ?, merchant = ? WHERE id = ? AND owner_id = ?",
+            (title, date, round(float(total_amount), 2), split_method, round(float(owner_share), 2),
+             expense_id, note or "", (merchant or "").strip(), bill_id, owner_id),
+        )
+        if cursor.rowcount != 1:
+            return False
+        old = {row["phone_key"]: dict(row) for row in conn.execute(
+            "SELECT phone_key, amount, status, paid_date FROM bill_shares WHERE bill_id = ?", (bill_id,))}
+        conn.execute("DELETE FROM bill_shares WHERE bill_id = ?", (bill_id,))
+        for share in shares:
+            amount = round(float(share["amount"]), 2)
+            previous = old.get(share["phone_key"])
+            keep = previous and previous["status"] == "Paid" and round(previous["amount"], 2) == amount
+            conn.execute(
+                "INSERT INTO bill_shares (bill_id, name, phone, phone_key, amount, status, paid_date)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (bill_id, share["name"], share["phone"], share["phone_key"], amount,
+                 "Paid" if keep else "Unpaid", previous["paid_date"] if keep else ""),
+            )
+        return True
 
 
 def get_bill(owner_id, bill_id, db_file=DATABASE_FILE):
@@ -430,6 +471,60 @@ def delete_bill(owner_id, bill_id, db_file=DATABASE_FILE):
         return True
 
 
+def set_expense_receipt(user_id, expense_id, filename, db_file=DATABASE_FILE):
+    """Save (or clear, with "") the receipt file name of one of this user's expenses."""
+    with open_db(db_file) as conn:
+        conn.execute("UPDATE expenses SET receipt_filename = ? WHERE id = ? AND user_id = ?",
+                     (filename, expense_id, user_id))
+
+
+def set_bill_receipt(owner_id, bill_id, filename, db_file=DATABASE_FILE):
+    """Save (or clear, with "") the receipt file name of one of this user's bills."""
+    with open_db(db_file) as conn:
+        conn.execute("UPDATE bills SET receipt_filename = ? WHERE id = ? AND owner_id = ?",
+                     (filename, bill_id, owner_id))
+
+
+def get_shared_bill(bill_id, my_phone_key, user_id, db_file=DATABASE_FILE):
+    """A bill someone ELSE made that includes my phone number, for the read-only Shared bill page.
+
+    Returns None if the bill doesn't include me. Other people's phone numbers are
+    left out on purpose: only the bill's owner needs them.
+    """
+    if not my_phone_key:
+        return None
+    with open_db(db_file) as conn:
+        row = conn.execute(
+            """
+            SELECT b.id, b.title, b.date, b.total_amount, b.split_method, b.owner_share, b.note, b.merchant,
+                   b.receipt_filename, u.username AS owner_username, u.full_name AS owner_name
+            FROM bills b JOIN users u ON u.id = b.owner_id
+            WHERE b.id = ? AND b.owner_id != ?
+              AND EXISTS (SELECT 1 FROM bill_shares s WHERE s.bill_id = b.id AND s.phone_key = ?)
+            """,
+            (bill_id, user_id, my_phone_key),
+        ).fetchone()
+        if row is None:
+            return None
+        bill = dict(row)
+        bill["shares"] = [
+            {"name": r["name"], "amount": r["amount"], "status": r["status"], "paid_date": r["paid_date"],
+             "is_me": r["phone_key"] == my_phone_key}
+            for r in conn.execute("SELECT * FROM bill_shares WHERE bill_id = ? ORDER BY id", (bill_id,))
+        ]
+    bill["my_share"] = next(s for s in bill["shares"] if s["is_me"])
+    return bill
+
+
+def bills_by_expense(owner_id, db_file=DATABASE_FILE):
+    """{expense_id: bill} for this user's bills that saved their share as an expense.
+
+    Used by the Expenses list to show which expenses came from a split bill
+    and how much friends still owe for each one.
+    """
+    return {bill["expense_id"]: bill for bill in list_bills(owner_id, db_file=db_file) if bill["expense_id"]}
+
+
 def list_owed_to_me(owner_id, db_file=DATABASE_FILE):
     """Unpaid shares in this user's bills: who owes them money, and for which bill."""
     with open_db(db_file) as conn:
@@ -452,7 +547,7 @@ def list_i_owe(user_id, my_phone_key, db_file=DATABASE_FILE):
     with open_db(db_file) as conn:
         rows = conn.execute(
             """
-            SELECT s.id, s.amount, b.title, b.date, u.username AS owner_username,
+            SELECT s.id, s.amount, b.id AS bill_id, b.title, b.date, u.username AS owner_username,
                    u.full_name AS owner_name, u.phone AS owner_phone
             FROM bill_shares s
             JOIN bills b ON b.id = s.bill_id

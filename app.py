@@ -3,7 +3,8 @@ import os
 import uuid
 from datetime import date
 
-from flask import Flask, abort, flash, g, redirect, render_template, request, session, url_for
+from flask import (Flask, abort, flash, g, redirect, render_template, request, send_from_directory, session,
+                   url_for)
 
 import auth
 import balance
@@ -17,6 +18,8 @@ from constants import (
     PAYMENT_METHODS,
     QR_MAX_BYTES,
     QR_UPLOAD_FOLDER,
+    RECEIPT_MAX_BYTES,
+    RECEIPT_UPLOAD_FOLDER,
     RECURRING_OPTIONS,
     SECURITY_QUESTIONS,
 )
@@ -27,6 +30,7 @@ from validation import (
     validate_new_password,
     validate_profile,
     validate_qr_upload,
+    validate_receipt_upload,
     validate_registration,
 )
 
@@ -36,7 +40,8 @@ app = Flask(__name__)
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "dev-only-secret-key")
 app.config["DATABASE"] = DATABASE_FILE  # the tests change this to a temporary file
 app.config["QR_FOLDER"] = os.path.join(app.root_path, QR_UPLOAD_FOLDER)  # the tests change this too
-app.config["MAX_CONTENT_LENGTH"] = QR_MAX_BYTES + 1024 * 1024  # refuse very large uploads early
+app.config["RECEIPT_FOLDER"] = os.path.join(app.root_path, RECEIPT_UPLOAD_FOLDER)  # and this
+app.config["MAX_CONTENT_LENGTH"] = RECEIPT_MAX_BYTES + 1024 * 1024  # refuse very large uploads early
 
 
 @app.before_request
@@ -224,8 +229,10 @@ def delete_qr():
 
 @app.errorhandler(413)
 def file_too_large(error):
-    flash("QR code picture must be 2 MB or smaller.", "error")
-    return redirect(url_for("profile"))
+    flash("That file is too big. QR pictures can be up to 2 MB and receipts up to 5 MB.", "error")
+    if request.path.startswith("/profile"):
+        return redirect(url_for("profile"))
+    return redirect(request.path)  # back to the form (opened again with GET)
 
 
 @app.route("/pay/<username>")
@@ -236,6 +243,74 @@ def pay(username):
     if person is None:
         abort(404)
     return render_template("pay.html", person=person)
+
+
+# ------------------------------------------------------------ receipts ----
+
+def read_receipt():
+    """The receipt chosen in the form, if any. Returns (errors, upload) where upload is
+    (file_bytes, extension) or None when no file was chosen."""
+    uploaded = request.files.get("receipt")
+    if not uploaded or not uploaded.filename:
+        return [], None
+    file_bytes = uploaded.read()
+    errors = validate_receipt_upload(uploaded.filename, file_bytes)
+    if errors:
+        return errors, None
+    return [], (file_bytes, uploaded.filename.rsplit(".", 1)[-1].lower())
+
+
+def save_receipt_file(upload, prefix):
+    """Write an uploaded receipt under our own random name (like the QR) and return the name."""
+    file_bytes, extension = upload
+    filename = f"{prefix}_{uuid.uuid4().hex}.{extension}"
+    os.makedirs(app.config["RECEIPT_FOLDER"], exist_ok=True)
+    with open(os.path.join(app.config["RECEIPT_FOLDER"], filename), "wb") as file:
+        file.write(file_bytes)
+    return filename
+
+
+def delete_receipt_file(filename):
+    if filename:
+        path = os.path.join(app.config["RECEIPT_FOLDER"], filename)
+        if os.path.isfile(path):
+            os.remove(path)
+
+
+def update_receipt(old_filename, upload, remove, prefix):
+    """Work out the receipt file name after an edit: a new upload replaces the old file,
+    ticking "Remove receipt" deletes it, otherwise the old one is kept."""
+    if upload:
+        delete_receipt_file(old_filename)
+        return save_receipt_file(upload, prefix)
+    if remove:
+        delete_receipt_file(old_filename)
+        return ""
+    return old_filename
+
+
+RECEIPT_AGAIN = "Please choose the receipt file again (browsers forget it when the form has errors)."
+
+
+@app.route("/receipts/expense/<int:expense_id>")
+@login_required
+def expense_receipt(expense_id):
+    """Open an expense's receipt. Only its owner can."""
+    expense = db.get_expense(g.user["id"], expense_id, db_file=app.config["DATABASE"])
+    if expense is None or not expense["receipt_filename"]:
+        abort(404)
+    return send_from_directory(app.config["RECEIPT_FOLDER"], expense["receipt_filename"])
+
+
+@app.route("/receipts/bill/<int:bill_id>")
+@login_required
+def bill_receipt(bill_id):
+    """Open a bill's receipt: for the person who made the bill, and for people in it (by phone)."""
+    bill = db.get_bill(g.user["id"], bill_id, db_file=app.config["DATABASE"]) or db.get_shared_bill(
+        bill_id, splitbill.phone_key(g.user["phone"]), g.user["id"], db_file=app.config["DATABASE"])
+    if bill is None or not bill["receipt_filename"]:
+        abort(404)
+    return send_from_directory(app.config["RECEIPT_FOLDER"], bill["receipt_filename"])
 
 
 # ------------------------------------------------------------ expenses ----
@@ -266,11 +341,12 @@ def save_fields(expense):
                 merchant=expense["merchant"], recurring=expense["recurring"])
 
 
-def render_expense_form(page_title, expense, errors):
+def render_expense_form(page_title, expense, errors, expense_id=None):
     return render_template(
         "expense_form.html",
         page_title=page_title,
         expense=expense,
+        expense_id=expense_id,
         categories=CATEGORIES,
         payment_methods=PAYMENT_METHODS,
         recurring_options=RECURRING_OPTIONS,
@@ -288,11 +364,17 @@ def add_expense():
 
     if request.method == "POST":
         expense = read_expense_form()
-        errors = check_expense_form(expense)
+        receipt_errors, upload = read_receipt()
+        errors = check_expense_form(expense) + receipt_errors
+        if errors and upload:
+            errors.append(RECEIPT_AGAIN)
         if not errors:
-            db.add_expense(g.user["id"], **save_fields(expense), db_file=app.config["DATABASE"])
+            expense_id = db.add_expense(g.user["id"], **save_fields(expense), db_file=app.config["DATABASE"])
+            if upload:
+                db.set_expense_receipt(g.user["id"], expense_id, save_receipt_file(upload, f"user{g.user['id']}"),
+                                       db_file=app.config["DATABASE"])
             flash("Expense added.")
-            return redirect(url_for("home"))  # TODO: go to Ahmed's list page when it exists
+            return redirect(url_for("expenses"))
 
     return render_expense_form("Add Expense", expense, errors)
 
@@ -308,17 +390,45 @@ def edit_expense(expense_id):
     expense = db.get_expense(g.user["id"], expense_id, db_file=app.config["DATABASE"])
     if expense is None:
         abort(404)
+    bill = db.bills_by_expense(g.user["id"], db_file=app.config["DATABASE"]).get(expense_id)
+    if bill:
+        # this expense is your share of a split bill, so change the bill instead
+        flash("This expense is your share of a split bill. Edit the bill to change it.")
+        return redirect(url_for("edit_bill", bill_id=bill["id"]))
     expense["amount"] = f"{expense['amount']:.2f}"  # show 12.5 as 12.50
 
     if request.method == "POST":
+        old_receipt = expense["receipt_filename"]
         expense = read_expense_form()
-        errors = check_expense_form(expense)
+        expense["receipt_filename"] = old_receipt
+        receipt_errors, upload = read_receipt()
+        errors = check_expense_form(expense) + receipt_errors
+        if errors and upload:
+            errors.append(RECEIPT_AGAIN)
         if not errors:
             db.update_expense(g.user["id"], expense_id, **save_fields(expense), db_file=app.config["DATABASE"])
+            new_receipt = update_receipt(old_receipt, upload, request.form.get("remove_receipt") == "yes",
+                                         f"user{g.user['id']}")
+            db.set_expense_receipt(g.user["id"], expense_id, new_receipt, db_file=app.config["DATABASE"])
             flash("Expense updated.")
-            return redirect(url_for("home"))  # TODO: go to Ahmed's list page when it exists
+            return redirect(url_for("expenses"))
 
-    return render_expense_form("Edit Expense", expense, errors)
+    return render_expense_form("Edit Expense", expense, errors, expense_id=expense_id)
+
+
+@app.route("/expenses")
+@login_required
+def expenses():
+    """Simple list of this user's expenses, newest first, with Edit links.
+
+    TODO (Ahmed): add the category / month / date-range filters and Delete here.
+    """
+    rows = db.list_expenses(g.user["id"], db_file=app.config["DATABASE"])
+    from_bills = db.bills_by_expense(g.user["id"], db_file=app.config["DATABASE"])
+    for row in rows:
+        row["bill"] = from_bills.get(row["id"])
+    return render_template("expenses.html", expenses=rows,
+                           total=round(sum(row["amount"] for row in rows), 2))
 
 
 # -------------------------------------------------------------- income ----
@@ -427,7 +537,11 @@ def new_bill():
     form = {"date": date.today().isoformat(), "split_method": "equal", "include_me": "yes"}
     if request.method == "POST":
         form = request.form.to_dict()
-        errors, bill = splitbill.build_bill(form)
+        errors, bill = splitbill.build_bill(form, owner_phone=g.user["phone"])
+        receipt_errors, upload = read_receipt()
+        errors += receipt_errors
+        if errors and upload:
+            errors.append(RECEIPT_AGAIN)
         if not errors:
             expense_id = None
             if bill["include_me"] and bill["my_share"] > 0:
@@ -435,17 +549,93 @@ def new_bill():
                 expense_id = db.add_expense(
                     g.user["id"], bill["date"], bill["my_share"], bill["category"],
                     note=f"Split bill: {bill['title']}", payment_method=bill["payment_method"],
-                    db_file=app.config["DATABASE"],
+                    merchant=bill["merchant"], db_file=app.config["DATABASE"],
                 )
             bill_id = db.add_bill(
                 g.user["id"], bill["title"], bill["date"], bill["total"], bill["split_method"],
                 bill["my_share"], bill["people"], note=bill["note"], expense_id=expense_id,
-                db_file=app.config["DATABASE"],
+                merchant=bill["merchant"], db_file=app.config["DATABASE"],
             )
+            if upload:
+                db.set_bill_receipt(g.user["id"], bill_id, save_receipt_file(upload, f"user{g.user['id']}"),
+                                    db_file=app.config["DATABASE"])
             flash("Bill saved. Now send each person their share through WhatsApp.")
             return redirect(url_for("bill_detail", bill_id=bill_id))
-    return render_template("bill_form.html", form=form, errors=errors, categories=CATEGORIES,
-                           payment_methods=PAYMENT_METHODS, rows=range(splitbill.MAX_PEOPLE))
+    return render_bill_form("Split a bill", form, errors)
+
+
+def render_bill_form(page_title, form, errors, bill_id=None, receipt=""):
+    return render_template("bill_form.html", page_title=page_title, form=form, errors=errors, bill_id=bill_id,
+                           receipt=receipt,
+                           categories=CATEGORIES, payment_methods=PAYMENT_METHODS, rows=range(splitbill.MAX_PEOPLE))
+
+
+def bill_to_form(bill):
+    """Turn a saved bill back into the values the bill form shows, for editing."""
+    form = {"title": bill["title"], "date": bill["date"], "total": f"{bill['total_amount']:.2f}",
+            "split_method": bill["split_method"], "note": bill["note"], "merchant": bill["merchant"],
+            "include_me": "yes" if bill["owner_share"] > 0 else "",
+            "my_share": f"{bill['owner_share']:.2f}" if bill["owner_share"] > 0 else ""}
+    if bill["expense_id"]:
+        expense = db.get_expense(g.user["id"], bill["expense_id"], db_file=app.config["DATABASE"])
+        if expense:
+            form["category"] = expense["category"]
+            form["payment_method"] = expense["payment_method"]
+    for i, share in enumerate(bill["shares"]):
+        form[f"name_{i}"] = share["name"]
+        form[f"phone_{i}"] = share["phone"]
+        form[f"amount_{i}"] = f"{share['amount']:.2f}"
+    return form
+
+
+@app.route("/bills/<int:bill_id>/edit", methods=["GET", "POST"])
+@login_required
+def edit_bill(bill_id):
+    """Change a bill. People who already paid stay Paid if their amount did not change."""
+    saved = db.get_bill(g.user["id"], bill_id, db_file=app.config["DATABASE"])
+    if saved is None:
+        abort(404)
+    errors = []
+    form = bill_to_form(saved)
+    if request.method == "POST":
+        form = request.form.to_dict()
+        errors, bill = splitbill.build_bill(form, owner_phone=g.user["phone"])
+        receipt_errors, upload = read_receipt()
+        errors += receipt_errors
+        if errors and upload:
+            errors.append(RECEIPT_AGAIN)
+        if not errors:
+            expense_id = saved["expense_id"]
+            my_share = bill["my_share"] if bill["include_me"] else 0.0
+            if my_share > 0 and expense_id:
+                # keep your own expense in step with your new share
+                old = db.get_expense(g.user["id"], expense_id, db_file=app.config["DATABASE"]) or {}
+                db.update_expense(
+                    g.user["id"], expense_id, bill["date"], my_share, bill["category"],
+                    note=f"Split bill: {bill['title']}", payment_method=bill["payment_method"],
+                    merchant=bill["merchant"], recurring=old.get("recurring", "No"),
+                    db_file=app.config["DATABASE"],
+                )
+            elif my_share > 0:
+                expense_id = db.add_expense(
+                    g.user["id"], bill["date"], my_share, bill["category"],
+                    note=f"Split bill: {bill['title']}", payment_method=bill["payment_method"],
+                    merchant=bill["merchant"], db_file=app.config["DATABASE"],
+                )
+            elif expense_id:
+                db.delete_expense(g.user["id"], expense_id, db_file=app.config["DATABASE"])
+                expense_id = None
+            db.update_bill(
+                g.user["id"], bill_id, bill["title"], bill["date"], bill["total"], bill["split_method"],
+                my_share, bill["people"], note=bill["note"], expense_id=expense_id,
+                merchant=bill["merchant"], db_file=app.config["DATABASE"],
+            )
+            new_receipt = update_receipt(saved["receipt_filename"], upload,
+                                         request.form.get("remove_receipt") == "yes", f"user{g.user['id']}")
+            db.set_bill_receipt(g.user["id"], bill_id, new_receipt, db_file=app.config["DATABASE"])
+            flash("Bill updated. If someone's amount changed, send them the new WhatsApp message.")
+            return redirect(url_for("bill_detail", bill_id=bill_id))
+    return render_bill_form("Edit bill", form, errors, bill_id=bill_id, receipt=saved["receipt_filename"])
 
 
 @app.route("/bills/<int:bill_id>")
@@ -481,11 +671,26 @@ def delete_bill(bill_id):
         abort(404)
     if request.method == "POST":
         db.delete_bill(g.user["id"], bill_id, db_file=app.config["DATABASE"])
+        delete_receipt_file(bill["receipt_filename"])
         if bill["expense_id"]:
+            expense = db.get_expense(g.user["id"], bill["expense_id"], db_file=app.config["DATABASE"])
+            if expense:
+                delete_receipt_file(expense["receipt_filename"])
             db.delete_expense(g.user["id"], bill["expense_id"], db_file=app.config["DATABASE"])
         flash("Bill deleted.")
         return redirect(url_for("bills"))
     return render_template("bill_delete.html", bill=bill)
+
+
+@app.route("/shared/<int:bill_id>")
+@login_required
+def shared_bill(bill_id):
+    """Read-only view of a bill another user made that includes my phone number."""
+    bill = db.get_shared_bill(bill_id, splitbill.phone_key(g.user["phone"]), g.user["id"],
+                              db_file=app.config["DATABASE"])
+    if bill is None:
+        abort(404)
+    return render_template("shared_bill.html", bill=bill)
 
 
 @app.route("/owing")
@@ -494,8 +699,8 @@ def owing():
     return render_template("owing.html", owing=owing_totals())
 
 
-# TODO (Ahmed):  /expenses             list page with filters      (use @login_required and g.user["id"])
-#                /delete/<id>          delete after confirmation
+# TODO (Ahmed):  filters on /expenses (category, month, date range)   (use @login_required and g.user["id"])
+#                /delete/<id>          delete after confirmation (also call delete_receipt_file(expense["receipt_filename"]))
 # TODO (Mohammed): /summary            totals, average daily spend, bar chart  (same)
 
 
