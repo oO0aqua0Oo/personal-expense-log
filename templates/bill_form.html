@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% block title %}Split a bill{% endblock %}
+{% block title %}{{ page_title }}{% endblock %}
 {% block content %}
-<h1>Split a bill</h1>
+<h1>{{ page_title }}</h1>
 <p>You paid the whole bill; the app works out everyone's share and helps you ask them through WhatsApp.</p>
 {% include "_errors.html" %}
 
@@ -51,7 +51,8 @@
     </div>
 
     <h2>Who shared it with you?</h2>
-    <p><small>Fill in as many rows as you need; empty rows are ignored. Phone numbers are used to send WhatsApp messages.</small></p>
+    <p><small>Fill in as many rows as you need; empty rows are ignored. Phone numbers are used to send WhatsApp messages.
+   Don't add yourself here: tick "Include me in the split" instead.</small></p>
     <table class="data-table people-table">
         <thead><tr><th>#</th><th>Name</th><th>Phone number</th><th>Amount (RM), custom only</th></tr></thead>
         <tbody>
@@ -66,7 +67,10 @@
         </tbody>
     </table>
 
+    {% if bill_id %}
+    <p><small>People who already paid stay marked as paid, unless you change their amount.</small></p>
+    {% endif %}
     <p><button type="submit" class="button-link">Save bill</button>
-       <a href="{{ url_for('bills') }}">Cancel</a></p>
+       <a href="{{ url_for('bill_detail', bill_id=bill_id) if bill_id else url_for('bills') }}">Cancel</a></p>
 </form>
 {% endblock %}

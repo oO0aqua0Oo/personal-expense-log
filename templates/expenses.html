@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Expenses{% endblock %}
+{% block content %}
+<h1>Expenses</h1>
+<p><a href="{{ url_for('add_expense') }}" class="button-link">+ Add expense</a></p>
+
+{% if expenses %}
+<table class="data-table">
+    <thead>
+        <tr><th>Date</th><th>Category</th><th>Merchant</th><th>Paid by</th><th>Note</th>
+            <th class="number">Amount (RM)</th><th></th></tr>
+    </thead>
+    <tbody>
+        {% for expense in expenses %}
+        <tr>
+            <td>{{ expense.date }}</td>
+            <td>{{ expense.category }}</td>
+            <td>{{ expense.merchant }}</td>
+            <td>{{ expense.payment_method }}</td>
+            <td>
+                {{ expense.note }}
+                {% if expense.recurring and expense.recurring != 'No' %}<span class="tag">{{ expense.recurring }}</span>{% endif %}
+                {% if expense.bill %}
+                <br><a href="{{ url_for('bill_detail', bill_id=expense.bill.id) }}" class="tag">Split bill</a>
+                {% if expense.bill.outstanding > 0 %}
+                <small>friends still owe you RM {{ "%.2f"|format(expense.bill.outstanding) }}</small>
+                {% else %}
+                <small>everyone has paid</small>
+                {% endif %}
+                {% endif %}
+            </td>
+            <td class="number">{{ "%.2f"|format(expense.amount) }}</td>
+            <td>
+                {% if expense.bill %}
+                <a href="{{ url_for('edit_bill', bill_id=expense.bill.id) }}">Edit bill</a>
+                {% else %}
+                <a href="{{ url_for('edit_expense', expense_id=expense.id) }}">Edit</a>
+                {% endif %}
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+    <tfoot><tr><th colspan="5">Total</th><th class="number">{{ "%.2f"|format(total) }}</th><th></th></tr></tfoot>
+</table>
+<p><small>An expense marked <strong>Split bill</strong> is your share of a bill you paid. Change it by editing the bill.</small></p>
+{% else %}
+<p>No expenses yet. <a href="{{ url_for('add_expense') }}">Add your first one</a>.</p>
+{% endif %}
+{% endblock %}

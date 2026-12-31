@@ -10,6 +10,12 @@
     <div class="card {{ 'card-bad' if overview.overspent else 'card-good' }}">
         <span>Balance</span><strong>RM {{ "%.2f"|format(overview.balance) }}</strong>
     </div>
+    <a class="card card-good card-link" href="{{ url_for('owing') }}">
+        <span>Friends owe you</span><strong>RM {{ "%.2f"|format(owing.owed_to_me_total) }}</strong>
+    </a>
+    <a class="card card-bad card-link" href="{{ url_for('owing') }}">
+        <span>You owe</span><strong>RM {{ "%.2f"|format(owing.i_owe_total) }}</strong>
+    </a>
 </div>
 
 {% if overview.overspent %}
@@ -22,15 +28,10 @@
    {%- if overview.savings_rate is not none %} · You've kept {{ overview.savings_rate }}% of this month's income{% endif %}.</p>
 {% endif %}
 
-{% if owing.owed_to_me_total or owing.i_owe_total %}
-<p><a href="{{ url_for('owing') }}">Split bills:</a>
-   friends owe you <strong>RM {{ "%.2f"|format(owing.owed_to_me_total) }}</strong> ·
-   you owe <strong>RM {{ "%.2f"|format(owing.i_owe_total) }}</strong></p>
-{% endif %}
-
 <p><a href="{{ url_for('add_expense') }}" class="button-link">+ Add expense</a>
    <a href="{{ url_for('add_income') }}" class="button-link">+ Add income</a>
-   <a href="{{ url_for('new_bill') }}" class="button-link">+ Split a bill</a></p>
+   <a href="{{ url_for('new_bill') }}" class="button-link">+ Split a bill</a>
+   <a href="{{ url_for('expenses') }}">See all expenses</a></p>
 {% else %}
 <p>Track your daily spending in RM by category. Your data stays on your own computer.</p>
 <p><a href="{{ url_for('login') }}">Log in</a> or <a href="{{ url_for('register') }}">create an account</a> to start.</p>

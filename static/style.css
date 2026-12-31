@@ -85,7 +85,7 @@ main {
 .overview { display: flex; gap: 12px; flex-wrap: wrap; margin: 16px 0; }
 .card {
     background: #fff; border: 1px solid #dde2ea; border-radius: 6px;
-    padding: 12px 16px; min-width: 140px; display: flex; flex-direction: column; gap: 4px;
+    padding: 12px 14px; min-width: 120px; flex: 1 1 0; display: flex; flex-direction: column; gap: 4px;
 }
 .card span { color: #666; font-size: 0.9em; }
 .card strong { font-size: 1.3em; }
@@ -125,3 +125,10 @@ main {
 .qr-share { margin: 24px 0; }
 .danger-link { color: #b00020; }
 button.button-link { border: none; font: inherit; cursor: pointer; }
+
+a.card-link { text-decoration: none; color: inherit; }
+a.card-link:hover { border-color: #1565c0; }
+.tag { display: inline-block; font-size: 0.8em; padding: 1px 6px; border-radius: 8px;
+       background: #e3f2fd; color: #0d47a1; text-decoration: none; }
+tfoot th { text-align: left; border-top: 2px solid #ccc; }
+tfoot th.number { text-align: right; }

@@ -59,9 +59,11 @@ def read_people(form):
     return people
 
 
-def build_bill(form):
-    """Check the New Bill form and work out everyone's share.
+def build_bill(form, owner_phone=""):
+    """Check the New/Edit Bill form and work out everyone's share.
 
+    owner_phone is the logged-in user's phone: they can't add themselves as a
+    person (they tick "Include me in the split" instead).
     Returns (errors, bill). `bill` is only complete when there are no errors.
     """
     errors = []
@@ -92,6 +94,7 @@ def build_bill(form):
     if not people:
         errors.append("Add at least one person to split with.")
     seen_phones = set()
+    my_key = phone_key(owner_phone) if owner_phone else ""
     for person in people:
         label = f"Person {person['row']}"
         if not person["name"]:
@@ -101,7 +104,9 @@ def build_bill(form):
             errors.append(f"{label}: {phone_error}")
         else:
             key = phone_key(person["phone"])
-            if key in seen_phones:
+            if my_key and key == my_key:
+                errors.append(f"{label}: that's your own phone number. Tick \"Include me in the split\" instead.")
+            elif key in seen_phones:
                 errors.append(f"{label}: this phone number is already in the bill.")
             seen_phones.add(key)
             person["phone_key"] = key

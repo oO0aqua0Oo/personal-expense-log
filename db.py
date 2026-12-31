@@ -376,6 +376,38 @@ def add_bill(owner_id, title, date, total_amount, split_method, owner_share, sha
         return bill_id
 
 
+def update_bill(owner_id, bill_id, title, date, total_amount, split_method, owner_share, shares, note="",
+                expense_id=None, db_file=DATABASE_FILE):
+    """Change a bill and replace its shares. Returns True if the bill was found.
+
+    A person who was already in the bill (same phone) keeps their Paid status if
+    their amount did not change; anyone new, or whose amount changed, is Unpaid.
+    """
+    with open_db(db_file) as conn:
+        cursor = conn.execute(
+            "UPDATE bills SET title = ?, date = ?, total_amount = ?, split_method = ?, owner_share = ?,"
+            " expense_id = ?, note = ? WHERE id = ? AND owner_id = ?",
+            (title, date, round(float(total_amount), 2), split_method, round(float(owner_share), 2),
+             expense_id, note or "", bill_id, owner_id),
+        )
+        if cursor.rowcount != 1:
+            return False
+        old = {row["phone_key"]: dict(row) for row in conn.execute(
+            "SELECT phone_key, amount, status, paid_date FROM bill_shares WHERE bill_id = ?", (bill_id,))}
+        conn.execute("DELETE FROM bill_shares WHERE bill_id = ?", (bill_id,))
+        for share in shares:
+            amount = round(float(share["amount"]), 2)
+            previous = old.get(share["phone_key"])
+            keep = previous and previous["status"] == "Paid" and round(previous["amount"], 2) == amount
+            conn.execute(
+                "INSERT INTO bill_shares (bill_id, name, phone, phone_key, amount, status, paid_date)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (bill_id, share["name"], share["phone"], share["phone_key"], amount,
+                 "Paid" if keep else "Unpaid", previous["paid_date"] if keep else ""),
+            )
+        return True
+
+
 def get_bill(owner_id, bill_id, db_file=DATABASE_FILE):
     """Return one of this user's bills as a dict with a 'shares' list, or None."""
     with open_db(db_file) as conn:
@@ -428,6 +460,15 @@ def delete_bill(owner_id, bill_id, db_file=DATABASE_FILE):
         conn.execute("DELETE FROM bill_shares WHERE bill_id = ?", (bill_id,))
         conn.execute("DELETE FROM bills WHERE id = ?", (bill_id,))
         return True
+
+
+def bills_by_expense(owner_id, db_file=DATABASE_FILE):
+    """{expense_id: bill} for this user's bills that saved their share as an expense.
+
+    Used by the Expenses list to show which expenses came from a split bill
+    and how much friends still owe for each one.
+    """
+    return {bill["expense_id"]: bill for bill in list_bills(owner_id, db_file=db_file) if bill["expense_id"]}
 
 
 def list_owed_to_me(owner_id, db_file=DATABASE_FILE):

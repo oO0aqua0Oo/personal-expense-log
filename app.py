@@ -292,7 +292,7 @@ def add_expense():
         if not errors:
             db.add_expense(g.user["id"], **save_fields(expense), db_file=app.config["DATABASE"])
             flash("Expense added.")
-            return redirect(url_for("home"))  # TODO: go to Ahmed's list page when it exists
+            return redirect(url_for("expenses"))
 
     return render_expense_form("Add Expense", expense, errors)
 
@@ -308,6 +308,11 @@ def edit_expense(expense_id):
     expense = db.get_expense(g.user["id"], expense_id, db_file=app.config["DATABASE"])
     if expense is None:
         abort(404)
+    bill = db.bills_by_expense(g.user["id"], db_file=app.config["DATABASE"]).get(expense_id)
+    if bill:
+        # this expense is your share of a split bill, so change the bill instead
+        flash("This expense is your share of a split bill. Edit the bill to change it.")
+        return redirect(url_for("edit_bill", bill_id=bill["id"]))
     expense["amount"] = f"{expense['amount']:.2f}"  # show 12.5 as 12.50
 
     if request.method == "POST":
@@ -316,9 +321,24 @@ def edit_expense(expense_id):
         if not errors:
             db.update_expense(g.user["id"], expense_id, **save_fields(expense), db_file=app.config["DATABASE"])
             flash("Expense updated.")
-            return redirect(url_for("home"))  # TODO: go to Ahmed's list page when it exists
+            return redirect(url_for("expenses"))
 
     return render_expense_form("Edit Expense", expense, errors)
+
+
+@app.route("/expenses")
+@login_required
+def expenses():
+    """Simple list of this user's expenses, newest first, with Edit links.
+
+    TODO (Ahmed): add the category / month / date-range filters and Delete here.
+    """
+    rows = db.list_expenses(g.user["id"], db_file=app.config["DATABASE"])
+    from_bills = db.bills_by_expense(g.user["id"], db_file=app.config["DATABASE"])
+    for row in rows:
+        row["bill"] = from_bills.get(row["id"])
+    return render_template("expenses.html", expenses=rows,
+                           total=round(sum(row["amount"] for row in rows), 2))
 
 
 # -------------------------------------------------------------- income ----
@@ -427,7 +447,7 @@ def new_bill():
     form = {"date": date.today().isoformat(), "split_method": "equal", "include_me": "yes"}
     if request.method == "POST":
         form = request.form.to_dict()
-        errors, bill = splitbill.build_bill(form)
+        errors, bill = splitbill.build_bill(form, owner_phone=g.user["phone"])
         if not errors:
             expense_id = None
             if bill["include_me"] and bill["my_share"] > 0:
@@ -444,8 +464,73 @@ def new_bill():
             )
             flash("Bill saved. Now send each person their share through WhatsApp.")
             return redirect(url_for("bill_detail", bill_id=bill_id))
-    return render_template("bill_form.html", form=form, errors=errors, categories=CATEGORIES,
-                           payment_methods=PAYMENT_METHODS, rows=range(splitbill.MAX_PEOPLE))
+    return render_bill_form("Split a bill", form, errors)
+
+
+def render_bill_form(page_title, form, errors, bill_id=None):
+    return render_template("bill_form.html", page_title=page_title, form=form, errors=errors, bill_id=bill_id,
+                           categories=CATEGORIES, payment_methods=PAYMENT_METHODS, rows=range(splitbill.MAX_PEOPLE))
+
+
+def bill_to_form(bill):
+    """Turn a saved bill back into the values the bill form shows, for editing."""
+    form = {"title": bill["title"], "date": bill["date"], "total": f"{bill['total_amount']:.2f}",
+            "split_method": bill["split_method"], "note": bill["note"],
+            "include_me": "yes" if bill["owner_share"] > 0 else "",
+            "my_share": f"{bill['owner_share']:.2f}" if bill["owner_share"] > 0 else ""}
+    if bill["expense_id"]:
+        expense = db.get_expense(g.user["id"], bill["expense_id"], db_file=app.config["DATABASE"])
+        if expense:
+            form["category"] = expense["category"]
+            form["payment_method"] = expense["payment_method"]
+    for i, share in enumerate(bill["shares"]):
+        form[f"name_{i}"] = share["name"]
+        form[f"phone_{i}"] = share["phone"]
+        form[f"amount_{i}"] = f"{share['amount']:.2f}"
+    return form
+
+
+@app.route("/bills/<int:bill_id>/edit", methods=["GET", "POST"])
+@login_required
+def edit_bill(bill_id):
+    """Change a bill. People who already paid stay Paid if their amount did not change."""
+    saved = db.get_bill(g.user["id"], bill_id, db_file=app.config["DATABASE"])
+    if saved is None:
+        abort(404)
+    errors = []
+    form = bill_to_form(saved)
+    if request.method == "POST":
+        form = request.form.to_dict()
+        errors, bill = splitbill.build_bill(form, owner_phone=g.user["phone"])
+        if not errors:
+            expense_id = saved["expense_id"]
+            my_share = bill["my_share"] if bill["include_me"] else 0.0
+            if my_share > 0 and expense_id:
+                # keep your own expense in step with your new share
+                old = db.get_expense(g.user["id"], expense_id, db_file=app.config["DATABASE"]) or {}
+                db.update_expense(
+                    g.user["id"], expense_id, bill["date"], my_share, bill["category"],
+                    note=f"Split bill: {bill['title']}", payment_method=bill["payment_method"],
+                    merchant=old.get("merchant", ""), recurring=old.get("recurring", "No"),
+                    db_file=app.config["DATABASE"],
+                )
+            elif my_share > 0:
+                expense_id = db.add_expense(
+                    g.user["id"], bill["date"], my_share, bill["category"],
+                    note=f"Split bill: {bill['title']}", payment_method=bill["payment_method"],
+                    db_file=app.config["DATABASE"],
+                )
+            elif expense_id:
+                db.delete_expense(g.user["id"], expense_id, db_file=app.config["DATABASE"])
+                expense_id = None
+            db.update_bill(
+                g.user["id"], bill_id, bill["title"], bill["date"], bill["total"], bill["split_method"],
+                my_share, bill["people"], note=bill["note"], expense_id=expense_id,
+                db_file=app.config["DATABASE"],
+            )
+            flash("Bill updated. If someone's amount changed, send them the new WhatsApp message.")
+            return redirect(url_for("bill_detail", bill_id=bill_id))
+    return render_bill_form("Edit bill", form, errors, bill_id=bill_id)
 
 
 @app.route("/bills/<int:bill_id>")
@@ -494,7 +579,7 @@ def owing():
     return render_template("owing.html", owing=owing_totals())
 
 
-# TODO (Ahmed):  /expenses             list page with filters      (use @login_required and g.user["id"])
+# TODO (Ahmed):  filters on /expenses (category, month, date range)   (use @login_required and g.user["id"])
 #                /delete/<id>          delete after confirmation
 # TODO (Mohammed): /summary            totals, average daily spend, bar chart  (same)
 
