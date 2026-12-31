@@ -1,0 +1,22 @@
+# Aqil's files: pull requests that change these need Aqil's approval
+db.py @oO0aqua0Oo
+validation.py @oO0aqua0Oo
+auth.py @oO0aqua0Oo
+balance.py @oO0aqua0Oo
+splitbill.py @oO0aqua0Oo
+constants.py @oO0aqua0Oo
+/templates/expense_form.html @oO0aqua0Oo
+/templates/bill_*.html @oO0aqua0Oo
+/templates/shared_bill.html @oO0aqua0Oo
+/tests/helpers.py @oO0aqua0Oo
+/tests/test_accounts.py @oO0aqua0Oo
+/tests/test_add_form.py @oO0aqua0Oo
+/tests/test_balance.py @oO0aqua0Oo
+/tests/test_db.py @oO0aqua0Oo
+/tests/test_edit_form.py @oO0aqua0Oo
+/tests/test_income.py @oO0aqua0Oo
+/tests/test_profile.py @oO0aqua0Oo
+/tests/test_receipts.py @oO0aqua0Oo
+/tests/test_splitbill.py @oO0aqua0Oo
+/tests/test_validation.py @oO0aqua0Oo
+/.github/ @oO0aqua0Oo
